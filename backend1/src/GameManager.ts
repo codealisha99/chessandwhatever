@@ -6,7 +6,7 @@ import { Game, viewOf, type GameSnapshot, type PlayerInfo } from "./Game.ts";
 import { log } from "./logger.ts";
 import { retry } from "./retry.ts";
 import { parseClientMessage, parseTimeControl, TIME_CONTROLS, type ClientMessage, type Color } from "./protocol.ts";
-import { bus, CH, games, presence, queue, rooms } from "./redis.ts";
+import { bus, cache, CH, games, presence, queue, rooms } from "./redis.ts";
 
 /**
  * Cluster-aware game coordinator. Every instance runs one of these.
@@ -319,7 +319,13 @@ export class GameManager {
     if (game.record) {
       // the save is idempotent (insert-if-absent, ratings applied in the same transaction), so retrying is safe
       const record = game.record;
-      retry(`saving game ${game.id}`, () => repo.saveFinishedGame(record)).catch((err) => log.error(`gave up saving game ${game.id}`, err));
+      retry(`saving game ${game.id}`, async () => {
+        const saved = await repo.saveFinishedGame(record);
+        if (saved) {
+          await cache.invalidateStatsAndLeaderboard();
+        }
+        return saved;
+      }).catch((err) => log.error(`gave up saving game ${game.id}`, err));
     }
     this.scheduleEviction(game);
   }

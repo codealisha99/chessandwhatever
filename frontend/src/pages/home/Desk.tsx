@@ -5,7 +5,7 @@ import { GameRow } from '../../components/GameRow'
 import { Spinner } from '../../components/ui'
 import { useOnline } from '../../context/OnlineContext'
 import { api } from '../../lib/api'
-import { outcomeOf, ratingHistory } from '../../lib/chess'
+import { formatRating, outcomeOf, ratingHistory } from '../../lib/chess'
 import type { GameSummary, User } from '../../lib/types'
 
 const RECENT = 5
@@ -56,7 +56,7 @@ export function Desk({ user }: { user: User }) {
         <div className="flex items-end justify-between gap-6">
           <div>
             <div className="text-[13px] text-ink-400">Your rating</div>
-            <div className="digits mt-1 text-[4.25rem] leading-[0.85]">{user.rating}</div>
+            <div className="digits mt-1 text-[4.25rem] leading-[0.85]">{formatRating(user.rating, user.games)}</div>
           </div>
           {history.length > 1 && <Sparkline values={history} />}
         </div>

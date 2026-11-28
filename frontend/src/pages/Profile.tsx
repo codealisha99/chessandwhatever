@@ -2,7 +2,7 @@ import { History, UserX } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { GameRow, RatingChart } from '../components/GameRow'
-import { ratingHistory } from '../lib/chess'
+import { formatRating, ratingHistory } from '../lib/chess'
 import { Avatar, EmptyState, Spinner } from '../components/ui'
 import { api } from '../lib/api'
 import type { GameSummary, User } from '../lib/types'
@@ -46,8 +46,10 @@ export default function Profile() {
           </div>
         </div>
         <div className="text-right">
-          <div className="digits text-[clamp(4rem,9vw,6.5rem)] leading-[0.85]">{user.rating}</div>
-          <div className="mt-2 text-[13px] text-ink-500">Rating, peak {peak}</div>
+          <div className="digits text-[clamp(4rem,9vw,6.5rem)] leading-[0.85]">{formatRating(user.rating, user.games)}</div>
+          <div className="mt-2 text-[13px] text-ink-500">
+            {user.games === 0 ? 'No rated games' : user.games < 20 ? `Provisional (${user.games} games), peak ${peak}` : `Rating, peak ${peak}`}
+          </div>
         </div>
       </header>
 

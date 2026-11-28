@@ -10,6 +10,13 @@ export interface Ply {
 
 export const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 
+/** Formats rating with chess conventions: UNRATED if 0 games, with ? if provisional (< 20 games) */
+export function formatRating(rating: number, games?: number): string {
+  if (games === 0) return 'UNRATED'
+  if (games !== undefined && games < 20) return `${rating}?`
+  return `${rating}`
+}
+
 /** Replays a move list. Unknown/illegal moves stop the replay (defensive against bad data). */
 export function replay(moves: { from: string; to: string; promotion?: string }[]): Ply[] {
   const chess = new Chess()

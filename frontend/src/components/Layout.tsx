@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext'
 import { useOnline } from '../context/OnlineContext'
 import { SettingsModal } from './SettingsModal'
 import { Avatar } from './ui'
+import { formatRating } from '../lib/chess'
 
 const NAV = [
   { to: '/', label: 'Play', end: true },
@@ -67,7 +68,7 @@ export function Layout() {
                   <Avatar name={user.username} size={32} />
                   <span className="hidden text-sm leading-tight lg:block">
                     <span className="block font-semibold text-ink-100">{user.username}</span>
-                    <span className="digits block text-[13px] text-ink-400">{user.rating}</span>
+                    <span className="digits block text-[13px] text-ink-400">{formatRating(user.rating, user.games)}</span>
                   </span>
                 </Link>
                 <IconButton

@@ -1,188 +1,138 @@
-# Gambit: Complete System Architecture Audit
+# Gambit (Chess and Whatever) System Architecture Audit
 
-**Author:** Technical Auditor & Senior Backend/Security Architect  
-**Date:** November 2026  
-**Repository:** `chessandwhatever` (Gambit)  
-**Commit:** `ee4d7b4` (`origin/main`)  
+**Author:** Principal Distributed Systems & Performance Engineering  
+**Date:** November 28, 2026  
+**Repository:** `chessandwhatever`  
+**Git Commit:** `3a1a74479184dd93b51ee34bf65737cc565f0540`  
+**Environments Audited:** Production Gateway (`https://chessandwhatever.codealisha99.workers.dev`), Vercel Frontend (`https://gambit-mocha.vercel.app`), Container Game Server (`gambit-gameserver` on port 8080)
 
 ---
 
-## 1. Executive Architecture Overview
-
-**Gambit** is a distributed, real-time multiplayer chess platform featuring server-authoritative clock timing, competitive rating updates, spectator broadcasting, and client-side chess engine integration (Stockfish 19 Lite WASM).
-
-The system is architected as an event-driven cluster:
-- **Frontend:** A React 19 Single Page Application (SPA) built with Vite and Tailwind CSS v4, deployed as a static bundle on Vercel.
-- **Backend:** A Node.js 23.6+ HTTP and WebSocket server running native TypeScript (Node's built-in type-stripping runtime), deployed on Railway.
-- **Coordination & In-Memory State:** Redis 7 (hosted on Railway's private network) serves as the cluster backplane for matchmaking queues, live game snapshots, ownership leases, presence tracking, and cross-instance pub/sub messaging.
-- **Persistent Storage:** Serverless PostgreSQL (Neon) stores persistent user accounts, rating histories, and finished game records.
-- **Client-Side Engine:** Stockfish 19 compiled to WebAssembly (WASM) executed inside a browser Web Worker for unrated bot play and offline post-game analysis without backend compute load.
+## 1. Verified System Architecture
 
 ```
-+-----------------------------------------------------------------------------------------+
-|                                    CLIENT BROWSER                                       |
-|  +--------------------+   +---------------------+   +--------------------------------+  |
-|  | React 19 UI / DOM  |---| Web Worker Engine   |---| Local Storage (Token/Settings) |  |
-|  | (Tailwind v4)      |   | (Stockfish 19 WASM) |   +--------------------------------+  |
-|  +--------------------+   +---------------------+                                       |
-+-----------------------------------------------------------------------------------------+
-            | HTTP / HTTPS                          ^ WSS (WebSocket)
-            | (REST API Calls)                      | (Bidirectional Realtime Stream)
-            v                                       v
-+-----------------------------------------------------------------------------------------+
-|                             RAILWAY / LOAD BALANCER (EDGE)                              |
-+-----------------------------------------------------------------------------------------+
-                                    |
-          +-------------------------+-------------------------+
-          |                                                   |
-          v                                                   v
-+-----------------------------------+   +-----------------------------------+
-|  BACKEND NODE INSTANCE A          |   |  BACKEND NODE INSTANCE B          |
-|  - HTTP Router (`http.ts`)        |   |  - HTTP Router (`http.ts`)        |
-|  - WSS Manager (`GameManager.ts`) |   |  - WSS Manager (`GameManager.ts`) |
-|  - Owned Game Objects (`Game.ts`) |   |  - Owned Game Objects (`Game.ts`) |
-|  - Engine Rules (`chess.js`)      |   |  - Engine Rules (`chess.js`)      |
-|  - Instance ID: `host-pid-rand`   |   |  - Instance ID: `host-pid-rand`   |
-+-----------------------------------+   +-----------------------------------+
-          |                                                   |
-          +-------------------------+-------------------------+
-                                    |
-            +-----------------------+-----------------------+
-            |                                               |
-            v                                               v
-+---------------------------------------+   +---------------------------------------+
-|             REDIS CLUSTER             |   |            NEON POSTGRES              |
-|  - Matchmaking FIFO (`queue:{tc}`)    |   |  - `users` Table                      |
-|  - Game Snapshots (`game:{gid}`)      |   |    (ID, Username, Hash, Rating, Stats)|
-|  - Game Leases (`game:{gid}:owner`)   |   |  - `games` Table                      |
-|  - Pub/Sub Channels (`ch:user:{uid}`) |   |    (ID, Players, PGN, Moves, Results) |
-|  - Watcher Sets (`game:{gid}:watchers`|   |  - Advisory Lock Migrations           |
-|  - Rate Limits (`rl:auth:{ip}`)       |   |  - Atomic Rating Transactions         |
-+---------------------------------------+   +---------------------------------------+
+[ Client Browser (React + Vite SPA) ]
+             |
+             | HTTPS / WSS
+             v
+[ Cloudflare Worker Edge Gateway (worker/index.ts) ]
+   ├── Static Asset Servicing (Vercel SPA Primary / Workers Assets Fallback)
+   ├── Edge CORS Preflight Validation (0ms anycast)
+   ├── Strict Client IP Forwarding (`CF-Connecting-IP` -> `x-forwarded-for`)
+   └── Durable Object Namespace `GAME` (`GameServer` class)
+             |
+             | Internal Private DO Network (HTTP/1.1 + WS Upgrade proxying, port 8080)
+             v
+[ Cloudflare Container: Node.js Game Server (backend1/src) ]
+   ├── HTTP API Routes (`/api/auth/*`, `/api/health`, `/health`)
+   ├── WebSocket Server (`/ws` with single-use ticket authentication)
+   ├── In-Memory Game Instances (`GameManager`, `Game` with `chess.js`)
+   ├── Redis Clustered Bus & State Sync (`ioredis`)
+   └── PostgreSQL Connection Pool (`pg.Pool`, max 10 conns)
+             |                          |
+             v                          v
+[ Redis 7 (In-Container / Remote) ]    [ Neon Serverless PostgreSQL ]
+   ├── Queue FIFO (`matchPop` Lua)        ├── `users` (credentials, ratings)
+   ├── Leases (`K.owner(gid)`)            ├── `sessions` (revocations)
+   ├── Snapshots (`K.game(gid)`)          ├── `games` (move histories, PGN)
+   └── Pub/Sub (`ch:user:*`, etc.)        └── `provider_identities` (OAuth)
 ```
 
 ---
 
-## 2. Technology Stack & Dependencies
+## 2. Request & Connection Lifecycles
 
-### 2.1 Backend (`backend1/`)
-- **Runtime:** Node.js `>=23.6` (executes `.ts` files directly via native TypeScript support `--watch src/index.ts`).
-- **Dependencies (`backend1/package.json`):**
-  - `chess.js` (`^1.4.0`): Authoritative chess rule engine, move generation, FEN/PGN parser, validation of check, checkmate, stalemate, draw rules.
-  - `ioredis` (`^6.0.0`): Redis client with custom Lua commands (`matchPop`, `renewIfEquals`, `delIfEquals`, `swapIfEquals`), Pub/Sub multiplexing.
-  - `pg` (`^8.23.1`): PostgreSQL connection pool for Neon Postgres.
-  - `ws` (`^8.21.0`): Low-level, high-performance WebSocket server.
-- **Dev Dependencies:**
-  - `typescript` (`^7.0.2`), `@types/node`, `@types/pg`, `@types/ws`.
-- **Testing:** Native Node.js test runner (`node --test`).
+### 2.1 HTTP Request Lifecycle
+1. **Edge Entry:** The browser issues HTTP requests to `https://chessandwhatever.codealisha99.workers.dev/api/...`.
+2. **Worker Routing:** `worker/index.ts` intercepts the request:
+   - Evaluates `OPTIONS` preflight requests immediately at the edge.
+   - Forwards `/api/*` and `/health` requests to the `GameServer` Durable Object.
+3. **DO Container Dispatch:** `GameServer.fetch()` starts/inspects the container instance and proxies the request to `http://container:8080` over TCP port 8080 with `redirect: "manual"` and client IP in `x-forwarded-for`.
+4. **API Execution:** `http.ts` processes authentication, rate limiting (auth endpoints rate-limited to 20 req/min per IP via Redis token bucket), database queries, and returns JSON.
 
-### 2.2 Frontend (`frontend/`)
-- **Framework:** React 19 (`^19.2.8`), React DOM 19 (`^19.2.8`).
-- **Build Tool:** Vite (`^8.3.0`), `@vitejs/plugin-react` (`^6.1.1`).
-- **Styling:** Tailwind CSS v4 (`^4.3.3`) via `@tailwindcss/vite`.
-- **Routing:** React Router DOM v7 (`^7.18.4`).
-- **Chess Client:** `chess.js` (`^1.4.0`) for client-side optimistic legal move calculation and PGN replay.
-- **Icons:** `lucide-react` (`^1.71.0`).
-- **Audio:** Synthesized sound effects via Web Audio API (`frontend/src/lib/sound.ts`).
-- **Offline Engine:** Stockfish 19 Lite Single Thread WASM (`frontend/public/engine/stockfish-19-lite-single.wasm` + `.js`).
-
-### 2.3 Hosting & Deployment Configuration
-- **Frontend Deployment:** Vercel (`frontend/vercel.json`). Serves static SPA bundle with immutable asset caching and client-side URL rewrites to `/index.html`.
-- **Backend Deployment:** Railway (`backend1/railway.json`, `backend1/Dockerfile`). Containerized Node runtime with `/api/health` health checks.
-- **Local Multi-Instance Simulation:** Docker Compose (`docker-compose.yml`) running Postgres 17, Redis 7, two backend app replicas, and a Caddy reverse proxy (`Caddyfile`) with round-robin load balancing and WebSocket proxying.
+### 2.2 WebSocket Connection Lifecycle
+1. **Ticket Generation:** The client calls `POST /api/auth/ticket` with `Authorization: Bearer <JWT>`.
+2. **Redis Ticket Storage:** The server writes `ticket:<uuid>` with payload `{ userId, sessionId }` and a 60-second TTL.
+3. **WSS Handshake:** The client connects to `wss://chessandwhatever.codealisha99.workers.dev/ws?ticket=<uuid>`.
+4. **Edge Proxy:** Worker initiates a WebSocket handshake to the container TCP port.
+5. **Atomic Ticket Consumption:** Container HTTP server intercepts the `upgrade` event:
+   - Reads and atomically deletes the ticket using `redis.getdel(K.ticket(ticket))`.
+   - Validates session activity against Redis revocation key and PostgreSQL `sessions` table.
+   - Verifies the user exists in PostgreSQL.
+6. **Socket Attachment:** Upon passing upgrade authentication, `GameManager.attach()`:
+   - Creates a local socket rate-limiter bucket (12 tokens/sec, max 20 strikes before 1008 close).
+   - Subscribes the instance to Redis pub/sub channel `ch:user:<userId>`.
+   - Adds the user to instance presence set `online:<instanceId>`.
+   - Transmits a `hello` message containing user profile, ratings, active time controls, and queued/room status.
+   - If an active game exists, transmits full `game_state` and announces presence to the game owner.
 
 ---
 
-## 3. Detailed Request and Information Flow
-
-### 3.1 HTTP Request Lifecycle
-1. **Origin Verification & CORS (`backend1/src/http.ts:142-155`):**
-   - The browser sends an HTTP request with an `Origin` header.
-   - If the origin matches `config.corsOrigins` (e.g. `https://gambit-mocha.vercel.app`), the server returns `Access-Control-Allow-Origin: <origin>` and `Vary: Origin`. Preflight `OPTIONS` requests return status `204`.
-2. **Client IP Identification (`backend1/src/http.ts:27-32`):**
-   - `clientIp()` checks `x-forwarded-for` if `config.trustProxy` is active (`NODE_ENV === "production"`). The first IP in the list is extracted.
-3. **Route Dispatching:**
-   - Routes are mapped via regex matching in `backend1/src/http.ts:93-136`.
-   - Body parsing enforce a 4KB payload limit (`MAX_BODY = 4096`).
-   - Authentication-sensitive routes (`/api/auth/*`) execute Redis-backed sliding window rate limiting (maximum 20 attempts per minute per IP).
-
-### 3.2 WebSocket Handshake and Connection Lifecycle
-1. **HTTP Upgrade Interception (`backend1/src/index.ts:18-38`):**
-   - The client opens `wss://.../ws?token=<token>`.
-   - The Node HTTP server intercepts the `upgrade` event before standard routing.
-   - `verifyToken(token)` verifies the HMAC-SHA256 signature against `config.authSecret`.
-   - The database is queried (`repo.findUserById(userId)`) to verify that the user exists. If invalid, the connection is closed with `401 Unauthorized` before the socket upgrades.
-2. **Heartbeat & Liveness Monitoring:**
-   - The server maintains a 25-second ping/pong heartbeat interval (`HEARTBEAT_MS = 25_000`). If a client misses a pong, the socket is terminated.
-   - The client also transmits application-level `{ type: "ping", t: Date.now() }` every 15 seconds (`PING_MS = 15_000`), expecting `{ type: "pong", t }`.
-3. **Cluster Presence Registration:**
-   - Sockets are attached in `GameManager.attach()` (`GameManager.ts:89-112`).
-   - The instance registers user presence in Redis via `presence.add(userId)` which adds `userId` to the set `gambit:online:{instanceId}`.
-   - The instance subscribes to the Redis Pub/Sub channel `gambit:ch:user:{userId}`. All messages targeted to this user across the entire cluster are forwarded to their local WebSockets.
-
-### 3.3 Matchmaking and Room Flow
-1. **Matchmaking Queue:**
-   - Client sends `{ type: "queue", tc: "3+2" }`.
-   - `GameManager.enqueue()` executes the Redis Lua script `matchPop`:
-     ```lua
-     redis.call('LREM', KEYS[1], 0, ARGV[1])
-     local opp = redis.call('LPOP', KEYS[1])
-     if opp then return opp end
-     redis.call('RPUSH', KEYS[1], ARGV[1])
-     return false
-     ```
-   - If an opponent is waiting in the FIFO list, they are popped atomically. If no opponent is waiting, the current player is appended to the queue.
-   - If matched, `GameManager.startGame()` randomly assigns white/black and creates an active `Game` object.
-2. **Private Invite Rooms:**
-   - Host sends `{ type: "create_room", tc: "5+3", color: "random" }`.
-   - A 6-character alphanumeric code is generated from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` and saved to Redis `gambit:room:{code}` with a 1-hour TTL.
-   - A second player navigates to `/join/:code` and sends `{ type: "join_room", code }`.
-   - Redis `GETDEL` ensures exactly one challenger claims the room atomically (`rooms.take(code)`).
-
-### 3.4 Move Validation and Clock Deductions
-1. **Move Transmission:**
-   - Player sends `{ type: "move", gameId, move: { from: "e2", to: "e4" } }`.
-   - Message is forwarded to the game's owning instance over Redis channel `gambit:ch:instance:{ownerId}`.
-2. **Authoritative Execution (`backend1/src/Game.ts:241-289`):**
-   - The owner instance checks:
-     - Is the game active?
-     - Is the sender a participant in the game?
-     - Is it the sender's turn?
-     - Has the player run out of time (`remaining(color) <= 0`)?
-   - If the clock was ticking (both sides have made move 1), the exact elapsed time since `turnStartedAt` is deducted from `clocks[color]`, and the time control increment is added.
-   - `chess.js` executes `this.chess.move(input)`. If illegal, the move is rejected and the client receives `{ type: "move_rejected", gameId, reason: "Illegal move" }`.
-3. **Atomic Commit & Event Fanout (`backend1/src/redis.ts:281-296`):**
-   - After a valid move, the snapshot is committed to Redis key `gambit:game:{gid}`.
-   - Concurrently within the **same Redis MULTI transaction**, the move event is published to `gambit:ch:user:{whiteId}`, `gambit:ch:user:{blackId}`, and `gambit:ch:watch:{gid}`.
-   - Any instance receiving the published event is guaranteed to read the identical, updated snapshot from Redis.
+## 3. Matchmaking Lifecycle
+1. **Enqueue:** Client sends `{ type: "queue", tc: "<tc_id>" }` over WebSocket.
+2. **Atomic Pairing via Lua Script (`matchPop`):**
+   - Script runs `LREM queue:<tc> 0 <userId>` to prevent duplicates.
+   - Executes `LPOP queue:<tc>`.
+   - If an opponent ID is returned:
+     - Deletes `user:<opponent>:queue`.
+     - Validates opponent presence (`presence.isOnline(opponent)`) and active game status.
+     - Selects random colors (`[w, b]`).
+     - Spawns game via `startGame(whiteId, blackId, tc)`.
+   - If no opponent is waiting:
+     - Executes `RPUSH queue:<tc> <userId>`.
+     - Sets `user:<userId>:queue` pointing to the time control.
+     - Emits `lobby` status update.
 
 ---
 
-## 4. Module Responsibilities & Dependencies
+## 4. Game State & Move Lifecycle
 
-| Module | File Location | Responsibilities | Upstream Dependencies | Downstream Consumers |
-|---|---|---|---|---|
-| **Server Entry** | `backend1/src/index.ts` | Process bootstrap, HTTP/WebSocket server creation, upgrade auth verification, graceful shutdown coordination. | `http.ts`, `GameManager.ts`, `redis.ts`, `db.ts`, `auth.ts` | Node runtime / Docker |
-| **HTTP Router** | `backend1/src/http.ts` | REST API routes, JSON parsing, CORS headers, IP-based rate limiting, static SPA file serving. | `auth.ts`, `db.ts`, `redis.ts`, `config.ts`, `logger.ts` | `index.ts` |
-| **Authentication** | `backend1/src/auth.ts` | Password hashing (scrypt + 16B salt), password verification, compact HMAC-SHA256 signed token issuance and validation. | Node `crypto`, `config.ts` | `http.ts`, `index.ts` |
-| **Database Repository** | `backend1/src/db.ts` | Neon Postgres pool, advisory lock migrations, user lookups/creations, finished game persistence, atomic rating updates. | `pg`, `config.ts`, `logger.ts`, `retry.ts` | `http.ts`, `GameManager.ts`, `index.ts` |
-| **Redis Coordination** | `backend1/src/redis.ts` | Redis connections (cmd + sub), Lua matchmaking script, cluster pub/sub bus, presence tracking, game snapshot caching, ownership leases. | `ioredis`, `config.ts`, `logger.ts` | `GameManager.ts`, `http.ts`, `index.ts` |
-| **Game Manager** | `backend1/src/GameManager.ts` | WebSocket connection lifecycle, message routing, cluster game ownership, heartbeat tick, failover takeover, matchmaking orchestration. | `Game.ts`, `protocol.ts`, `redis.ts`, `db.ts`, `config.ts` | `index.ts`, `http.ts` |
-| **Game Engine** | `backend1/src/Game.ts` | Authoritative game state machine, move execution, clock calculations, flag detection timers, abandonment timers, draw/rematch logic, PGN formatting. | `chess.js`, `elo.ts`, `config.ts`, `protocol.ts` | `GameManager.ts` |
-| **Protocol** | `backend1/src/protocol.ts` | Wire message definitions, payload validation regexes, time control parser. | None | `GameManager.ts`, `Game.ts` |
-| **Elo Calculation** | `backend1/src/elo.ts` | Pure Elo rating calculation with dynamic K-factors (K=40 for <20 games, K=24 standard, K=16 for 2400+). | None | `Game.ts` |
-| **Configuration** | `backend1/src/config.ts` | Environment variable parsing, default port, token TTL, lease durations, secret generation fallback. | Node `crypto`, `os`, `fs`, `path` | All backend modules |
-| **Retry Helper** | `backend1/src/retry.ts` | Exponential backoff retry utility for resilient database operations. | `logger.ts` | `db.ts`, `GameManager.ts` |
+### 4.1 State Authority Model
+* **Authoritative Engine:** In-memory `Game` class utilizing `chess.js` hosted on the owning server instance.
+* **Lease-Based Ownership:** The instance that created or adopted the game holds a Redis key `game:<gid>:owner` with a 15-second TTL (`renewIfEquals` heartbeated every 1,000 ms in `tick()`).
+* **Snapshot Persistence:** Every move, resignation, draw offer, or clock tick snapshot is serialized as `GameSnapshot` JSON to Redis (`game:<gid>`) with a 6-hour TTL.
+* **Outbox Delivery Queue:** `GameManager.deliver()` chains async executions per game (`outbox.get(game.id)`) guaranteeing that Redis snapshot commits and pub/sub message publications to `ch:user:<whiteId>`, `ch:user:<blackId>`, and `ch:watch:<gid>` occur in strict chronological sequence.
+
+### 4.2 Move Submission & Validation
+1. Client sends `{ type: "move", gameId, move: { from, to, promotion } }`.
+2. If the client socket is connected to a non-owning instance, that instance routes the command over `ch:instance:<ownerInstanceId>`.
+3. The owner executes `game.move(userId, input)`:
+   - Verifies game is active.
+   - Verifies user is a participant.
+   - Verifies it is user's turn.
+   - Applies move to `chess.js` instance. If illegal, emits `move_rejected` to user.
+   - Deducts spent time from player clock; adds increment if moves $\ge 2$.
+   - Checks for game-ending conditions: checkmate, stalemate, 3-fold repetition, 50-move rule, insufficient material.
+   - Re-arms turn timer for the next player.
+   - Emits updated `game_state` through the outbox to Redis and both players.
+
+### 4.3 Game Completion & PostgreSQL Persistence
+1. When game ends (mate, resign, timeout, draw, abort):
+   - Computes Elo rating adjustments using standard FIDE logistic formula (`eloDelta()`).
+   - Compiles full PGN including headers, timestamps, and move array.
+   - `repo.saveFinishedGame(record)` initiates a PostgreSQL transaction:
+     - `INSERT INTO games ... ON CONFLICT (id) DO NOTHING RETURNING id` (idempotency guard prevents duplicate processing).
+     - Single atomic `UPDATE users` applying rating delta, incrementing games, wins, losses, or draws.
+     - Commits transaction.
+   - Schedules memory and Redis eviction after `finishedGameTtlMs` (15 minutes).
 
 ---
 
-## 5. Architectural Strengths & Key Highlights
+## 5. Critical Dependencies & Resource Limits
 
-1. **Strict Server Authority:**
-   Moves, clocks, flagging, abandonment, and ratings are computed exclusively on the server. Clients cannot manipulate move legality or alter timers.
-2. **Decoupled Compute via Client-Side WASM:**
-   Stockfish 19 runs directly inside the client's browser using a WebAssembly Web Worker. This eliminates expensive server-side CPU utilization for bot games and game evaluations.
-3. **Stateless Node Replicas with Redis Backplane:**
-   No game state is trapped in memory without a Redis snapshot. Sockets connected to Instance A can interact with a game owned by Instance B seamlessly through Redis pub/sub.
-4. **Idempotent Database Transactions:**
-   `repo.saveFinishedGame` uses Postgres `ON CONFLICT (id) DO NOTHING` combined with rating updates in a single `BEGIN ... COMMIT` block. Retrying failed saves or dual-instance saves during failover will never apply rating adjustments twice.
+| Component | Technology | Role | Capacity Limits / Bottlenecks |
+|---|---|---|---|
+| Edge Gateway | Cloudflare Workers | Proxy, SSL termination, CORS | 50ms CPU time per request; WebSocket message limits |
+| Container Server | Cloudflare Containers | Game engine, HTTP/WS server | 1 vCPU, 1–4GB RAM; single Node.js event loop |
+| Memory / Clocks | Node.js Runtime | `chess.js` validation, timers | JavaScript single-threaded event loop saturation |
+| In-Memory Store | Redis 7 | Pub/Sub, Matchmaking, Snapshots | Memory consumption per snapshot, single Redis thread |
+| Persistent DB | Neon PostgreSQL | Users, Auth, Game History | Connection pool (max 10 per instance), connection wake latency |
+
+---
+
+## 6. Identified Bottlenecks & Failure Modes
+
+1. **Database Connection Starvation:** `pg.Pool` defaults to `max: 10`. High concurrency game completion spikes could exhaust the pool if transactions stall.
+2. **Redis Pub/Sub Latency Under Heavy Concurrency:** Each move publishes to 2 user channels and 1 watch channel. At 50 simultaneous games (100 moves/sec), this creates ~300 pub/sub messages/sec.
+3. **Single Node.js Process Event Loop:** If move validation or JSON serialization blocks the event loop, WebSocket heartbeats (`ping`/`pong` every 25s) may timeout.
+4. **Owner Lease Takeover Stalls:** If an instance crashes, its lease expires after 15 seconds. Games pause until another instance's `tick()` detects the orphaned game and claims it.

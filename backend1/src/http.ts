@@ -18,7 +18,7 @@ import { emailService } from "./email.ts";
 import type { GameManager } from "./GameManager.ts";
 import { log } from "./logger.ts";
 import { createAuthorizationRequest, createOAuthExchangeCode, exchangeAndVerifyCode, redeemOAuthExchangeCode } from "./oauth.ts";
-import { KEYS, rateLimited, redis } from "./redis.ts";
+import { cache, KEYS, rateLimited, redis } from "./redis.ts";
 
 type Json = Record<string, unknown> | unknown[];
 
@@ -342,8 +342,23 @@ export function createHttpHandler(manager: GameManager) {
       ok(res, await repo.findUserById(user.id));
     }],
     ["GET", /^\/(?:api\/)?health$/, async (_req, res) => ok(res, { status: "ok", instance: config.instanceId, ...(await manager.stats()) })],
-    ["GET", /^\/api\/stats$/, async (_req, res) => ok(res, { ...(await manager.stats()), ...(await repo.counts()) })],
-    ["GET", /^\/api\/leaderboard$/, async (_req, res) => ok(res, await repo.leaderboard(100))],
+    ["GET", /^\/api\/stats$/, async (_req, res) => {
+      const live = await manager.stats();
+      let counts = await cache.getStats<{ players: number; games: number }>();
+      if (!counts) {
+        counts = await repo.counts();
+        await cache.setStats(counts, 15);
+      }
+      ok(res, { ...live, ...counts });
+    }],
+    ["GET", /^\/api\/leaderboard$/, async (_req, res) => {
+      let data = await cache.getLeaderboard<User[]>();
+      if (!data) {
+        data = await repo.leaderboard(100);
+        await cache.setLeaderboard(data, 15);
+      }
+      ok(res, data);
+    }],
     ["GET", /^\/api\/games\/live$/, async (_req, res) => ok(res, await manager.liveGames())],
     ["GET", /^\/api\/games\/([\w-]{1,40})$/, async (_req, res, [id]) => {
       const game = await repo.findGame(id!);

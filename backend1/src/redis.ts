@@ -38,6 +38,8 @@ export const K = {
   sessionRevoked: (sid: string) => `${P}sess:rev:${sid}`,
   oauthState: (s: string) => `${P}oauth:state:${s}`,
   oauthExchange: (hash: string) => `${P}oauth:exchange:${hash}`,
+  leaderboardCache: `${P}cache:leaderboard`,
+  statsCache: `${P}cache:stats`,
 };
 export const CH = {
   user: (uid: string) => `${P}ch:user:${uid}`,
@@ -334,3 +336,47 @@ export async function rateLimited(bucket: string, id: string, max: number, windo
   const [[, count]] = ((await redis.multi().incr(key).pexpire(key, windowMs, "NX").exec()) ?? [[null, 0]]) as [[unknown, number]];
   return Number(count) > max;
 }
+
+// ---------- query cache with TTL & invalidation ----------
+
+export const cache = {
+  async getLeaderboard<T>(): Promise<T | null> {
+    try {
+      const raw = await redis.get(K.leaderboardCache);
+      return raw ? (JSON.parse(raw) as T) : null;
+    } catch (err) {
+      log.warn(`redis cache getLeaderboard: ${err}`);
+      return null;
+    }
+  },
+  async setLeaderboard(data: unknown, ttlSeconds = 15): Promise<void> {
+    try {
+      await redis.set(K.leaderboardCache, JSON.stringify(data), "EX", ttlSeconds);
+    } catch (err) {
+      log.warn(`redis cache setLeaderboard: ${err}`);
+    }
+  },
+  async getStats<T>(): Promise<T | null> {
+    try {
+      const raw = await redis.get(K.statsCache);
+      return raw ? (JSON.parse(raw) as T) : null;
+    } catch (err) {
+      log.warn(`redis cache getStats: ${err}`);
+      return null;
+    }
+  },
+  async setStats(data: unknown, ttlSeconds = 15): Promise<void> {
+    try {
+      await redis.set(K.statsCache, JSON.stringify(data), "EX", ttlSeconds);
+    } catch (err) {
+      log.warn(`redis cache setStats: ${err}`);
+    }
+  },
+  async invalidateStatsAndLeaderboard(): Promise<void> {
+    try {
+      await redis.del(K.leaderboardCache, K.statsCache);
+    } catch (err) {
+      log.warn(`redis cache invalidation: ${err}`);
+    }
+  },
+};

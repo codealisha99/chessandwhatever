@@ -103,6 +103,7 @@ const SCHEMA = `
   CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower ON users (lower(username));
   CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower ON users (lower(email)) WHERE email IS NOT NULL;
   CREATE INDEX IF NOT EXISTS users_rating ON users (rating DESC) WHERE NOT is_guest;
+  CREATE INDEX IF NOT EXISTS users_leaderboard ON users (rating DESC, wins DESC) WHERE NOT is_guest AND games > 0;
 
   CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY,
