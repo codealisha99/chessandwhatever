@@ -5,25 +5,57 @@
    ========================================================================== */
 
 /* ==========================================================================
-   1. DESIGN DIRECTION & PALETTE VARIABLES
+   1. TOKENS & PALETTE VARIABLES
    ========================================================================== */
 :root {
   /* Core Comic Palette */
-  --paper: #FFF4DC;       /* Vintage cream paper */
-  --ink: #1B1B1E;         /* Deep rich ink black */
-  --yellow: #FFD23F;      /* Vibrant comic yellow */
-  --pink: #EE4266;        /* Bold action pink */
-  --teal: #2EC4B6;        /* Retro halftone teal */
-  --wood: #8B5A2B;        /* Warm tournament wood */
-  --wood-dark: #5E3A18;   /* Deep shadow wood */
+  --paper: #FFF4DC;         /* Vintage cream paper */
+  --paper-hi: #FFFDF5;      /* Crisp paper highlight */
+  --ink: #1B1B1E;           /* Deep rich comic ink */
+  --yellow: #FFD23F;        /* Vibrant comic action yellow */
+  --red: #E63946;           /* Classic comic red */
+  --red-bright: #FF4D5E;    /* High-contrast comic red for text on ink (>=5.1:1 AA) */
+  --pink: #EE4266;          /* Action punch pink */
+  --teal: #2EC4B6;          /* Retro halftone teal */
+  --wood: #C48A4E;          /* Tan tournament clock wood */
+  --wood-dark: #8B5A2B;     /* Deep shadow wood */
+  --brass: #D4A72C;         /* Vintage clock brass */
+
+  /* Structural comic styling */
+  --shadow-hard: 6px 6px 0 var(--ink);
+  --shadow-card: 8px 8px 0 var(--ink);
+  --border-thick: 3px solid var(--ink);
 
   /* Comic Typography */
   --font-comic: 'Comic Neue', cursive, sans-serif;
   --font-bangers: 'Bangers', cursive, sans-serif;
   --font-digits: 'Rubik Mono One', monospace;
+  --font-analog: 'Playfair Display', serif;
 
-  /* Force light color-scheme for comic paper aesthetic */
+  /* Force light color-scheme */
   color-scheme: light !important;
+
+  /* ==========================================================================
+     TOKEN-LEVEL CONTRAST CORRECTION
+     Remaps Tailwind color tokens from dark midnight theme to comic paper theme.
+     Fixes invisible text globally without fragile per-element overrides.
+     ========================================================================== */
+  --color-ink-100: var(--ink);
+  --color-ink-200: var(--ink);
+  --color-ink-300: #2C2C32;
+  --color-ink-400: #42424A;
+  --color-ink-500: #555560;
+  --color-ink-600: #686875;
+  --color-ink-700: var(--ink);
+  --color-ink-800: var(--ink);
+  --color-ink-850: var(--paper-hi);
+  --color-ink-900: var(--paper);
+  --color-ink-950: var(--ink);
+
+  --color-chalk-400: var(--yellow);
+  --color-accent-300: var(--ink);
+  --color-accent-400: var(--ink);
+  --color-accent-500: var(--pink);
 }
 
 /* ==========================================================================
@@ -42,8 +74,8 @@ body {
   font-weight: 700 !important;
   /* Dual-offset halftone dot pattern on 14px grid */
   background-image:
-    radial-gradient(circle at center, rgba(27, 27, 30, 0.13) 1.5px, transparent 1.6px),
-    radial-gradient(circle at center, rgba(27, 27, 30, 0.08) 1.2px, transparent 1.3px) !important;
+    radial-gradient(circle at center, rgba(27, 27, 30, 0.12) 1.5px, transparent 1.6px),
+    radial-gradient(circle at center, rgba(27, 27, 30, 0.07) 1.2px, transparent 1.3px) !important;
   background-size: 14px 14px, 14px 14px !important;
   background-position: 0 0, 7px 7px !important;
   background-attachment: fixed !important;
@@ -56,24 +88,186 @@ h1, h2, h3, h4, h5, h6,
   font-family: var(--font-bangers) !important;
   letter-spacing: 0.06em !important;
   color: var(--ink) !important;
-  text-shadow: 1px 1px 0 rgba(255, 255, 255, 0.6);
 }
 
-/* Ensure text classes retain high contrast readability on cream paper */
-.text-ink-100,
-.text-ink-200,
-.text-ink-300 {
-  color: var(--ink) !important;
-}
-
-.text-ink-400,
-.text-ink-500,
-.text-ink-600 {
-  color: #383840 !important; /* High contrast charcoal for secondary text */
+/* Accessible focus ring: 3px yellow outline, 2px offset */
+:focus-visible,
+button:focus-visible,
+a:focus-visible,
+[type="button"]:focus-visible,
+[type="submit"]:focus-visible {
+  outline: 3px solid var(--yellow) !important;
+  outline-offset: 2px !important;
 }
 
 /* ==========================================================================
-   3. COMIC BUTTONS
+   3. NAV BAR
+   Solid ink bar, 3px yellow bottom border, hard shadow beneath.
+   Yellow tilted logo, comic red links with wobble, cream user & status.
+   ========================================================================== */
+header,
+header.sticky {
+  background-color: var(--ink) !important;
+  border-bottom: 3px solid var(--yellow) !important;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35), 0 10px 24px -6px rgba(27, 27, 30, 0.5) !important;
+  backdrop-filter: none !important;
+}
+
+/* GAMBIT Logo in Bangers yellow, tilted -2deg */
+header .wordmark,
+header a[aria-label="Gambit home"] {
+  font-family: var(--font-bangers) !important;
+  color: var(--yellow) !important;
+  display: inline-block !important;
+  transform: rotate(-2deg) !important;
+  font-size: 1.85rem !important;
+  letter-spacing: 0.08em !important;
+  text-shadow: 2px 2px 0 #000 !important;
+  transition: transform 150ms ease !important;
+}
+
+header a[aria-label="Gambit home"]:hover {
+  transform: rotate(0deg) scale(1.05) !important;
+}
+
+/* Navigation Links */
+header nav a {
+  font-family: var(--font-bangers) !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.08em !important;
+  font-size: 1.25rem !important;
+  color: var(--red-bright) !important;
+  position: relative !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  transition: color 150ms ease, transform 150ms ease !important;
+}
+
+/* Hover: turns yellow with small wobble */
+header nav a:hover {
+  color: var(--yellow) !important;
+  animation: comic-wobble 0.3s ease-in-out !important;
+}
+
+@keyframes comic-wobble {
+  0% { transform: rotate(0deg); }
+  25% { transform: rotate(-3deg) scale(1.06); }
+  75% { transform: rotate(3deg) scale(1.06); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+/* Current active page: red text + 4px yellow underline */
+header nav a.active,
+header nav a[aria-current="page"] {
+  color: var(--red-bright) !important;
+}
+
+header nav a.active::after,
+header nav a[aria-current="page"]::after {
+  content: '' !important;
+  position: absolute !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: -4px !important;
+  height: 4px !important;
+  background-color: var(--yellow) !important;
+  border-radius: 2px !important;
+  display: block !important;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4) !important;
+}
+
+/* Right cluster: "Connected" = teal dot + cream text */
+header span[role="status"] {
+  color: var(--paper) !important;
+  font-family: var(--font-comic) !important;
+  font-weight: 700 !important;
+}
+
+header span[role="status"] span.rounded-full {
+  background-color: var(--teal) !important;
+  box-shadow: 0 0 0 2px var(--ink), 0 0 6px var(--teal) !important;
+}
+
+/* Avatar: yellow circle with ink letter */
+header .rounded-\[28\%\] {
+  background: var(--yellow) !important;
+  color: var(--ink) !important;
+  border: 2px solid var(--ink) !important;
+  box-shadow: 2px 2px 0 var(--paper) !important;
+  font-family: var(--font-bangers) !important;
+  font-weight: 900 !important;
+}
+
+/* Username cream; rating/UNRATED yellow */
+header a[href^="/u/"] span span.font-semibold {
+  color: var(--paper) !important;
+  font-family: var(--font-comic) !important;
+  font-size: 0.95rem !important;
+}
+
+header a[href^="/u/"] span span.digits {
+  color: var(--yellow) !important;
+  font-family: var(--font-bangers) !important;
+  font-size: 0.9rem !important;
+  letter-spacing: 0.05em !important;
+}
+
+/* Settings and Logout buttons: yellow comic buttons */
+header button,
+header [aria-label="Settings"],
+header [aria-label="Sign out"],
+header [aria-label="Menu"] {
+  background-color: var(--yellow) !important;
+  color: var(--ink) !important;
+  border: 2px solid var(--ink) !important;
+  border-radius: 8px !important;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.5) !important;
+}
+
+header [aria-label="Settings"]:hover,
+header [aria-label="Sign out"]:hover,
+header [aria-label="Menu"]:hover {
+  background-color: var(--pink) !important;
+  color: #FFFFFF !important;
+}
+
+/* Unauthenticated auth buttons in Nav */
+header a[href="/login"] {
+  color: var(--paper) !important;
+  font-family: var(--font-bangers) !important;
+  letter-spacing: 0.06em !important;
+  font-size: 1.1rem !important;
+}
+
+header a[href="/signup"] {
+  background-color: var(--yellow) !important;
+  color: var(--ink) !important;
+  border: 2px solid var(--ink) !important;
+  border-radius: 8px !important;
+  box-shadow: 2px 2px 0 rgba(0,0,0,0.5) !important;
+  font-family: var(--font-bangers) !important;
+  letter-spacing: 0.06em !important;
+}
+
+header a[href="/signup"]:hover {
+  background-color: var(--pink) !important;
+  color: #FFFFFF !important;
+}
+
+/* Mobile Nav Drawer */
+header .md\:hidden.border-b {
+  background-color: var(--ink) !important;
+  border-bottom: 3px solid var(--yellow) !important;
+}
+
+header .md\:hidden a {
+  color: var(--red-bright) !important;
+  font-family: var(--font-bangers) !important;
+  font-size: 1.3rem !important;
+}
+
+/* ==========================================================================
+   4. COMIC BUTTONS
    Chunky ink borders, hard offset shadows, pop on hover, press-in on active.
    ========================================================================== */
 button:not(.board-piece):not(.board-coords span),
@@ -106,14 +300,6 @@ button:not(.board-piece):not(.board-coords span):not(:disabled):active,
   box-shadow: 0 0 0 var(--ink) !important;
 }
 
-/* Accessible focus ring for keyboard navigation */
-button:focus-visible,
-[type="button"]:focus-visible,
-[type="submit"]:focus-visible {
-  outline: 3px solid var(--teal) !important;
-  outline-offset: 3px !important;
-}
-
 /* Disabled button state */
 button:disabled,
 [type="button"]:disabled,
@@ -130,5 +316,8 @@ button:disabled,
   [type="button"]:not(.board-piece):not(:disabled):active,
   [type="submit"]:not(.board-piece):not(:disabled):active {
     transform: none !important;
+  }
+  header nav a:hover {
+    animation: none !important;
   }
 }
