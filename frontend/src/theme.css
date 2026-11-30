@@ -1,0 +1,134 @@
+/* ==========================================================================
+   GAMBIT: COMIC BOOK CHIC THEME (theme.css)
+   A retro comic book styling layer for Gambit Chess.
+   Adheres to strict visual-only non-regression guidelines.
+   ========================================================================== */
+
+/* ==========================================================================
+   1. DESIGN DIRECTION & PALETTE VARIABLES
+   ========================================================================== */
+:root {
+  /* Core Comic Palette */
+  --paper: #FFF4DC;       /* Vintage cream paper */
+  --ink: #1B1B1E;         /* Deep rich ink black */
+  --yellow: #FFD23F;      /* Vibrant comic yellow */
+  --pink: #EE4266;        /* Bold action pink */
+  --teal: #2EC4B6;        /* Retro halftone teal */
+  --wood: #8B5A2B;        /* Warm tournament wood */
+  --wood-dark: #5E3A18;   /* Deep shadow wood */
+
+  /* Comic Typography */
+  --font-comic: 'Comic Neue', cursive, sans-serif;
+  --font-bangers: 'Bangers', cursive, sans-serif;
+  --font-digits: 'Rubik Mono One', monospace;
+
+  /* Force light color-scheme for comic paper aesthetic */
+  color-scheme: light !important;
+}
+
+/* ==========================================================================
+   2. GLOBAL BASE: HALFTONE PAPER & COMIC TYPOGRAPHY
+   ========================================================================== */
+html {
+  background-color: var(--paper) !important;
+  color: var(--ink) !important;
+}
+
+body {
+  min-height: 100dvh !important;
+  background-color: var(--paper) !important;
+  color: var(--ink) !important;
+  font-family: var(--font-comic) !important;
+  font-weight: 700 !important;
+  /* Dual-offset halftone dot pattern on 14px grid */
+  background-image:
+    radial-gradient(circle at center, rgba(27, 27, 30, 0.13) 1.5px, transparent 1.6px),
+    radial-gradient(circle at center, rgba(27, 27, 30, 0.08) 1.2px, transparent 1.3px) !important;
+  background-size: 14px 14px, 14px 14px !important;
+  background-position: 0 0, 7px 7px !important;
+  background-attachment: fixed !important;
+}
+
+/* Headings and display labels */
+h1, h2, h3, h4, h5, h6,
+.display,
+.wordmark {
+  font-family: var(--font-bangers) !important;
+  letter-spacing: 0.06em !important;
+  color: var(--ink) !important;
+  text-shadow: 1px 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+/* Ensure text classes retain high contrast readability on cream paper */
+.text-ink-100,
+.text-ink-200,
+.text-ink-300 {
+  color: var(--ink) !important;
+}
+
+.text-ink-400,
+.text-ink-500,
+.text-ink-600 {
+  color: #383840 !important; /* High contrast charcoal for secondary text */
+}
+
+/* ==========================================================================
+   3. COMIC BUTTONS
+   Chunky ink borders, hard offset shadows, pop on hover, press-in on active.
+   ========================================================================== */
+button:not(.board-piece):not(.board-coords span),
+[type="button"]:not(.board-piece),
+[type="submit"]:not(.board-piece) {
+  font-family: var(--font-bangers) !important;
+  letter-spacing: 0.06em !important;
+  text-transform: uppercase;
+  background-color: var(--yellow) !important;
+  color: var(--ink) !important;
+  border: 3px solid var(--ink) !important;
+  border-radius: 10px !important;
+  box-shadow: 4px 4px 0 var(--ink) !important;
+  transition: transform 100ms ease, box-shadow 100ms ease, background-color 150ms ease, color 150ms ease !important;
+}
+
+/* Hover state: turns pink with crisp white text */
+button:not(.board-piece):not(.board-coords span):not(:disabled):hover,
+[type="button"]:not(.board-piece):not(:disabled):hover,
+[type="submit"]:not(.board-piece):not(:disabled):hover {
+  background-color: var(--pink) !important;
+  color: #FFFFFF !important;
+}
+
+/* Active press-in state: translates into the shadow */
+button:not(.board-piece):not(.board-coords span):not(:disabled):active,
+[type="button"]:not(.board-piece):not(:disabled):active,
+[type="submit"]:not(.board-piece):not(:disabled):active {
+  transform: translate(4px, 4px) !important;
+  box-shadow: 0 0 0 var(--ink) !important;
+}
+
+/* Accessible focus ring for keyboard navigation */
+button:focus-visible,
+[type="button"]:focus-visible,
+[type="submit"]:focus-visible {
+  outline: 3px solid var(--teal) !important;
+  outline-offset: 3px !important;
+}
+
+/* Disabled button state */
+button:disabled,
+[type="button"]:disabled,
+[type="submit"]:disabled {
+  opacity: 0.45 !important;
+  cursor: not-allowed !important;
+  box-shadow: 2px 2px 0 var(--ink) !important;
+  transform: none !important;
+}
+
+/* Accessibility: Respect user's motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  button:not(.board-piece):not(.board-coords span):not(:disabled):active,
+  [type="button"]:not(.board-piece):not(:disabled):active,
+  [type="submit"]:not(.board-piece):not(:disabled):active {
+    transform: none !important;
+  }
+}
