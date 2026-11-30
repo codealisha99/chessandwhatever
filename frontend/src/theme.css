@@ -13,8 +13,8 @@
   --paper-hi: #FFFDF5;      /* Crisp paper highlight */
   --ink: #1B1B1E;           /* Deep rich comic ink */
   --yellow: #FFD23F;        /* Vibrant comic action yellow */
-  --red: #E63946;           /* Classic comic red */
-  --red-bright: #FF4D5E;    /* High-contrast comic red for text on ink (>=5.1:1 AA) */
+  --red: #D62839;           /* Comic red (5.1:1 on cream bg, 4.97:1 white on red) */
+  --red-bright: var(--red); /* Reused for high contrast */
   --pink: #EE4266;          /* Action punch pink */
   --teal: #2EC4B6;          /* Retro halftone teal */
   --wood: #C48A4E;          /* Tan tournament clock wood */
@@ -90,6 +90,15 @@ h1, h2, h3, h4, h5, h6,
   color: var(--ink) !important;
 }
 
+/* Lobby Hero Heading */
+.lobby-heading {
+  color: var(--red) !important;
+  font-family: var(--font-bangers) !important;
+  letter-spacing: 0.05em !important;
+  line-height: 0.88 !important;
+  text-shadow: 3px 3px 0 var(--ink) !important;
+}
+
 /* Accessible focus ring: 3px yellow outline, 2px offset */
 :focus-visible,
 button:focus-visible,
@@ -136,7 +145,7 @@ header nav a {
   text-transform: uppercase !important;
   letter-spacing: 0.08em !important;
   font-size: 1.25rem !important;
-  color: var(--red-bright) !important;
+  color: var(--red) !important;
   position: relative !important;
   display: inline-flex !important;
   align-items: center !important;
@@ -159,7 +168,7 @@ header nav a:hover {
 /* Current active page: red text + 4px yellow underline */
 header nav a.active,
 header nav a[aria-current="page"] {
-  color: var(--red-bright) !important;
+  color: var(--red) !important;
 }
 
 header nav a.active::after,
@@ -261,14 +270,135 @@ header .md\:hidden.border-b {
 }
 
 header .md\:hidden a {
-  color: var(--red-bright) !important;
+  color: var(--red) !important;
   font-family: var(--font-bangers) !important;
   font-size: 1.3rem !important;
 }
 
 /* ==========================================================================
-   4. COMIC BUTTONS
-   Chunky ink borders, hard offset shadows, pop on hover, press-in on active.
+   4. RATING CARD
+   Background: var(--red) with white text, 3px ink border, 8px hard shadow.
+   Halftone paper texture, crisp white stats and links.
+   ========================================================================== */
+.rating-card {
+  background-color: var(--red) !important;
+  color: #FFFFFF !important;
+  border: 3px solid var(--ink) !important;
+  border-radius: 24px !important;
+  box-shadow: 8px 8px 0 var(--ink) !important;
+  /* Faint paper-white halftone dot pattern behind the text */
+  background-image:
+    radial-gradient(circle at center, rgba(255, 255, 255, 0.14) 1.5px, transparent 1.6px),
+    radial-gradient(circle at center, rgba(255, 255, 255, 0.08) 1.2px, transparent 1.3px) !important;
+  background-size: 14px 14px, 14px 14px !important;
+  background-position: 0 0, 7px 7px !important;
+}
+
+/* Force white text on all rating card children */
+.rating-card,
+.rating-card *,
+.rating-card h2,
+.rating-card span,
+.rating-card div,
+.rating-card p,
+.rating-card .digits,
+.rating-card .text-ink-400,
+.rating-card .text-ink-300,
+.rating-card .text-ink-200,
+.rating-card .text-ink-100,
+.rating-card .text-win,
+.rating-card .text-draw,
+.rating-card .text-loss {
+  color: #FFFFFF !important;
+}
+
+/* Empty state message */
+.rating-card .annot {
+  color: rgba(255, 255, 255, 0.92) !important;
+  font-style: italic !important;
+}
+
+/* "Your profile" link */
+.rating-card a {
+  color: #FFFFFF !important;
+  text-decoration: underline !important;
+  text-decoration-thickness: 2px !important;
+  text-underline-offset: 4px !important;
+  transition: text-decoration-thickness 150ms ease !important;
+}
+
+.rating-card a:hover {
+  text-decoration-thickness: 3.5px !important;
+}
+
+/* Guest notice below the card */
+.guest-notice {
+  color: var(--ink) !important;
+}
+
+.guest-notice a {
+  color: var(--red) !important;
+  font-weight: 700 !important;
+  text-decoration: underline !important;
+}
+
+/* ==========================================================================
+   5. TIME-CONTROL CARDS (ClockTile)
+   ========================================================================== */
+.clock-tile {
+  background-color: var(--yellow) !important;
+  color: var(--ink) !important;
+  border: 3px solid var(--ink) !important;
+  border-radius: 14px !important;
+  box-shadow: 4px 4px 0 var(--ink) !important;
+  transition: transform 150ms ease, box-shadow 150ms ease, background-color 150ms ease !important;
+}
+
+.clock-tile:hover:not(:disabled) {
+  transform: translate(-2px, -2px) !important;
+  box-shadow: 8px 8px 0 var(--ink) !important;
+}
+
+.clock-tile:active:not(:disabled) {
+  transform: translate(2px, 2px) !important;
+  box-shadow: 2px 2px 0 var(--ink) !important;
+}
+
+/* Plunger on clock tile */
+.clock-tile .plunger {
+  border: 2px solid var(--ink) !important;
+  background: var(--yellow) !important;
+}
+
+/* Time control digits and base/inc */
+.clock-tile .digits {
+  color: var(--ink) !important;
+  font-family: var(--font-bangers) !important;
+  letter-spacing: 0.04em !important;
+}
+
+.clock-tile span {
+  color: var(--ink) !important;
+}
+
+/* Waiting / Player count label */
+.clock-tile .text-accent-300,
+.clock-tile [aria-hidden] {
+  color: var(--ink) !important;
+  font-weight: 800 !important;
+}
+
+/* Searching clock tile state */
+.clock-tile[aria-pressed="true"] {
+  background-color: var(--yellow) !important;
+  border: 3px solid var(--ink) !important;
+  box-shadow: 6px 6px 0 var(--ink) !important;
+  outline: 3px solid var(--pink) !important;
+  outline-offset: 2px !important;
+}
+
+/* ==========================================================================
+   6. COMIC BUTTONS
    ========================================================================== */
 button:not(.board-piece):not(.board-coords span),
 [type="button"]:not(.board-piece),

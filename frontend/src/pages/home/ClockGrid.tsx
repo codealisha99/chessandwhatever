@@ -12,7 +12,7 @@ const CATEGORY_NOTE: Record<TimeControlOption['category'], string> = {
 /** Every time control, grouped by speed. Picking one joins that pairing queue (or leaves it). */
 export function ClockGrid({ searching, busy, waitingBy, onPick }: { searching: string | null; busy: boolean; waitingBy: Record<string, number>; onPick: (tc: string) => void }) {
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-[clamp(2rem,5vh,3.5rem)]">
       {CATEGORIES.map((cat) => (
         <div key={cat} className="grid gap-3 sm:grid-cols-[9rem_1fr] sm:items-center" role="group" aria-label={cat}>
           <div>

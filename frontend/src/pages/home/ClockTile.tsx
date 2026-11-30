@@ -30,16 +30,18 @@ export function ClockTile({ tc, searching, disabled, waiting = 0, onClick }: { t
         <span className={`text-[1.1rem] ${searching ? 'text-ink-600' : 'text-ink-500 group-hover:text-ink-400'}`}>+{inc}</span>
       </span>
       {searching ? (
-        <span className="digits flex flex-col items-end text-[13px] leading-tight text-ink-700">
-          <span className="flex items-center gap-1.5">
-            <span className="size-1.5 animate-pulse rounded-full bg-accent-500" />
-            {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}
+        <span className="digits flex flex-col items-end gap-1 text-[13px] leading-tight text-ink">
+          <span className="inline-flex items-center rounded-md bg-[#EE4266] px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white animate-pulse shadow-sm">
+            SEARCHING...
           </span>
-          <X className="mt-1 size-3.5 opacity-60" />
+          <span className="flex items-center gap-1 font-extrabold text-ink">
+            {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}
+            <X className="size-3.5 opacity-80" />
+          </span>
         </span>
       ) : waiting > 0 ? (
-        <span className="flex items-center gap-1.5 text-[12px] font-medium text-accent-300" aria-hidden>
-          <span className="size-1.5 rounded-full bg-accent-500" />
+        <span className="flex items-center gap-1.5 text-[12px] font-black text-ink" aria-hidden>
+          <span className="size-2 rounded-full bg-ink animate-pulse" />
           {waiting} waiting
         </span>
       ) : null}

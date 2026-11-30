@@ -83,18 +83,28 @@ export default function Home() {
   const waitingBy = stats?.waitingBy ?? {}
   return (
     <div className="mx-auto max-w-[1320px] px-5 pb-16 pt-10 sm:px-8 lg:pt-16">
-      <section id="play" className="grid scroll-mt-24 gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,500px)]" aria-label="Play">
-        <div>
-          <h1 className="display animate-rise text-[clamp(4.5rem,11vw,9.5rem)] text-ink-100">Your move.</h1>
-          <p className="mt-6 max-w-[36rem] text-[17px] leading-relaxed text-ink-300">
-            {user
-              ? "Pick a clock and you'll be paired with the next player waiting for it."
-              : "Rated chess against real people, timed by the server. Pick a clock and you'll be paired with the next player waiting for it. No sign-up: you get a guest account and a 1200 rating on the spot."}
-          </p>
-
-          <div className="mt-12">
-            <ClockGrid searching={searching} busy={busy} waitingBy={waitingBy} onPick={quickPlay} />
+      <section id="play" className="scroll-mt-24" aria-label="Play">
+        {/* Top Hero Zone: Two columns (Heading on left, Rating card on right) */}
+        <div className="grid items-start gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,480px)]">
+          <div>
+            <h1 className="display animate-rise text-[clamp(4.5rem,11vw,9.5rem)] lobby-heading leading-[0.88]">
+              MAKE<br />YOUR<br />MOVE.
+            </h1>
+            <p className="mt-6 max-w-[36rem] text-[17px] leading-relaxed text-ink-300">
+              {user
+                ? "Pick a clock and you'll be paired with the next player waiting for it."
+                : "Rated chess against real people, timed by the server. Pick a clock and you'll be paired with the next player waiting for it. No sign-up: you get a guest account and a 1200 rating on the spot."}
+            </p>
           </div>
+
+          <div className="w-full max-w-[480px] lg:justify-self-end">
+            {user ? <Desk user={user} /> : <OperaGame />}
+          </div>
+        </div>
+
+        {/* Time-Controls Zone: Below the Hero Zone */}
+        <div className="mt-[clamp(3rem,8vh,5.5rem)]">
+          <ClockGrid searching={searching} busy={busy} waitingBy={waitingBy} onPick={quickPlay} />
 
           <p className="mt-7 flex min-h-5 items-center gap-2 text-[13px] text-ink-400" aria-live="polite">
             {(searching || !!stats?.online) && <span className={`size-1.5 shrink-0 rounded-full bg-accent-500 ${searching ? 'animate-pulse' : ''}`} />}
@@ -105,8 +115,6 @@ export default function Home() {
                 : ''}
           </p>
         </div>
-
-        {user ? <Desk user={user} /> : <OperaGame />}
       </section>
 
       <section className="mt-24 grid items-start gap-12 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-20" aria-label="More ways to play">
