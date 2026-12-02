@@ -24,7 +24,7 @@ export default function Join() {
   return (
     <div className="flex min-h-[70vh] items-center justify-center px-4">
       <Card className="w-full max-w-sm p-8">
-        <h1 className="display text-5xl">You've been challenged</h1>
+        <h1 className="display brand-headline text-5xl">You've been challenged</h1>
         <p className="mt-2 text-sm text-ink-400">
           Invite code <span className="digits text-[17px] tracking-[0.1em] text-ink-100">{code.toUpperCase()}</span>
         </p>

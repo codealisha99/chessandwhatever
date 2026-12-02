@@ -39,15 +39,15 @@ export class ErrorBoundary extends Component<Props, State> {
       return (
         <div className="flex min-h-[60vh] items-center justify-center px-4">
           <Card className="w-full max-w-md p-6 text-center">
-            <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-flag-deep/20 text-flag">
+            <div className="mx-auto flex size-12 items-center justify-center rounded-2xl border-2 border-[#171717] bg-[#E71920] text-white shadow-[3px_3px_0_#171717]">
               <AlertTriangle className="size-6" />
             </div>
-            <h2 className="mt-4 text-xl font-semibold text-ink-100">Something went wrong</h2>
+            <h2 className="display mt-4 text-3xl text-ink-100">Something went wrong</h2>
             <p className="mt-2 text-sm text-ink-400">
               An unexpected display error occurred. You can reload the screen or return to the lobby.
             </p>
             {this.state.error?.message && (
-              <div className="mt-4 rounded-lg bg-ink-950/60 p-3 text-left font-mono text-xs text-ink-400">
+              <div className="arcade-alert-error mt-4 rounded-lg p-3 text-left font-mono text-xs">
                 {this.state.error.message}
               </div>
             )}

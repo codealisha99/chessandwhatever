@@ -26,9 +26,9 @@ export function PlayerStrip({ name, rating, color, captured, advantage, link = t
         <span
           role="img"
           aria-label={`Plays ${color}`}
-          className={`size-[18px] shrink-0 rounded-full transition-shadow ${
-            color === 'white' ? 'bg-chalk-300 shadow-[inset_0_-2px_0_rgb(0_0_0/0.15)]' : 'bg-ink-950 shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_0_0_1px_rgb(255_255_255/0.1)]'
-          } ${active ? 'ring-[3px] ring-accent-500/60 ring-offset-0' : ''}`}
+          className={`size-[18px] shrink-0 rounded-full border-2 border-[#171717] transition-shadow ${
+            color === 'white' ? 'bg-white' : 'bg-[#171717]'
+          } ${active ? 'ring-[3px] ring-[#E71920] ring-offset-2 ring-offset-[#FFF4D6]' : ''}`}
         />
         <div className="min-w-0">
           <div className="flex items-baseline gap-2">

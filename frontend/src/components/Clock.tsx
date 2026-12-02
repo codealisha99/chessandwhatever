@@ -53,11 +53,11 @@ export function Clock({
 
   const face = ticking
     ? low
-      ? 'bg-flag text-white shadow-[0_0_0_1px_rgb(0_0_0/0.2),0_10px_30px_-10px_rgb(224_83_61/0.8)]'
-      : 'bg-chalk-400 text-ink-950 shadow-[inset_0_-3px_0_rgb(0_0_0/0.1),0_10px_30px_-14px_rgb(242_238_227/0.5)]'
+      ? 'border-[2.5px] border-[#171717] bg-[#E71920] text-white shadow-[3px_3px_0_#171717]'
+      : 'border-[2.5px] border-[#171717] bg-[#FFD522] text-[#171717] shadow-[3px_3px_0_#171717]'
     : low && !finished
-      ? 'felt-sunk text-loss'
-      : 'felt-sunk text-ink-300'
+      ? 'border-2 border-[#C41219] bg-[#FFF0F0] text-[#C41219]'
+      : 'border-2 border-[#171717] bg-white text-[#171717]'
 
   return (
     <div className="relative">

@@ -198,7 +198,7 @@ function GameScreen({ game }: { game: LiveGameState }) {
               <button
                 type="button"
                 onClick={() => setCursor(null)}
-                className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 animate-pop rounded-full bg-chalk-400 px-4 py-1.5 text-xs font-bold text-ink-950 shadow-xl"
+                className="arcade-btn arcade-btn-primary absolute bottom-3 left-1/2 z-10 -translate-x-1/2 animate-pop rounded-full px-4 py-1.5 text-xs"
               >
                 Back to live position
               </button>
@@ -288,8 +288,9 @@ function IconBtn({ label, onClick, children, active }: { label: string; onClick:
       type="button"
       title={label}
       aria-label={label}
+      aria-pressed={active}
       onClick={onClick}
-      className={`flex size-8 items-center justify-center rounded-lg transition ${active ? 'bg-chalk-400/15 text-chalk-300' : 'text-ink-400 hover:bg-white/5 hover:text-ink-100'}`}
+      className="arcade-chip flex size-8 items-center justify-center rounded-lg"
     >
       {children}
     </button>
@@ -408,8 +409,8 @@ function ResultDialog({ game, onAnalyse }: { game: LiveGameState; onAnalyse: () 
       {!aborted && (
         <div className="mt-6 grid grid-cols-2 gap-3">
           {(['white', 'black'] as const).map((c) => (
-            <div key={c} className={`rounded-2xl bg-ink-800 p-3 ring-1 ${c === you ? 'ring-chalk-400/40' : 'ring-white/5'}`}>
-              <div className="truncate text-sm font-semibold">{game[c].username}</div>
+            <div key={c} className={`rounded-2xl border-2 border-[#171717] p-3 ${c === you ? 'bg-[#FFD522]/35 shadow-[3px_3px_0_#171717]' : 'bg-[#FFF4D6]'}`}>
+              <div className="truncate text-sm font-bold">{game[c].username}</div>
               <div className="digits mt-1 text-[2.4rem] leading-none">
                 {game[c].rating + (c === 'white' ? result.whiteDelta : result.blackDelta)}
               </div>
@@ -489,9 +490,9 @@ function Chat({ game }: { game: LiveGameState }) {
             onChange={(e) => setText(e.target.value)}
             placeholder="Message"
             aria-label="Chat message"
-            className="h-9 min-w-0 flex-1 rounded-lg bg-ink-950/60 px-3 text-sm ring-1 ring-white/8 focus:outline-none focus:ring-chalk-400/50"
+            className="arcade-input h-9 min-w-0 flex-1 rounded-lg px-3 text-sm"
           />
-          <button type="submit" aria-label="Send" className="flex size-9 items-center justify-center rounded-lg bg-chalk-400 text-ink-950 transition hover:bg-chalk-300">
+          <button type="submit" aria-label="Send" className="arcade-btn arcade-btn-primary flex size-9 items-center justify-center rounded-lg">
             <Send className="size-4" />
           </button>
         </form>

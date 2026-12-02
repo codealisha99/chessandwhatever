@@ -87,7 +87,11 @@ export default function Home() {
         {/* Top Hero Zone: Two columns (Heading on left, Rating card on right) */}
         <div className="grid items-start gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,480px)]">
           <div>
-            <h1 className="display animate-rise text-[clamp(4.5rem,11vw,9.5rem)] lobby-heading leading-[0.88]">
+            <div className="arcade-badge mb-5">
+              <span className="size-2 rounded-full bg-[#E71920]" aria-hidden />
+              Arcade Chess · Server-Timed · Free
+            </div>
+            <h1 className="display brand-headline animate-rise text-[clamp(4.5rem,11vw,9.2rem)] leading-[0.88]">
               MAKE<br />YOUR<br />MOVE.
             </h1>
             <p className="mt-6 max-w-[36rem] text-[17px] leading-relaxed text-ink-300">
@@ -127,11 +131,11 @@ export default function Home() {
           <ClockDemo />
           <EngineLadder />
           <Faq />
-          <section className="felt-raised rounded-[32px] px-6 py-12 sm:px-12 sm:py-16" aria-labelledby="closing-heading">
-            <h2 id="closing-heading" className="display text-[clamp(3rem,7vw,5.5rem)]">
+          <section className="arcade-halftone-yellow rounded-[28px] px-6 py-12 sm:px-12 sm:py-16" aria-labelledby="closing-heading">
+            <h2 id="closing-heading" className="display text-[clamp(3rem,7vw,5.5rem)] text-[#171717]">
               Pick a clock.
             </h2>
-            <p className="mt-3 max-w-lg text-[16px] leading-relaxed text-ink-300">
+            <p className="mt-3 max-w-lg text-[16px] font-medium leading-relaxed text-[#171717]/85">
               One click starts the search. If nobody is waiting yet, you'll be first in the queue for the next player who picks the same clock.
             </p>
             <div className="mt-9 grid max-w-2xl grid-cols-2 gap-x-3 gap-y-5 pt-1.5 sm:grid-cols-3">
@@ -139,7 +143,7 @@ export default function Home() {
                 <ClockTile key={tc.id} tc={tc} searching={searching === tc.id} disabled={busy} waiting={waitingBy[tc.id] ?? 0} onClick={() => quickPlay(tc.id)} />
               ))}
             </div>
-            <a href="#play" className="mt-7 inline-block text-sm font-semibold text-ink-200 underline decoration-ink-600 underline-offset-4 hover:decoration-ink-200">
+            <a href="#play" className="mt-7 inline-block text-sm font-extrabold text-[#171717] underline decoration-2 underline-offset-4 hover:text-[#C41219]">
               See all eleven time controls
             </a>
           </section>

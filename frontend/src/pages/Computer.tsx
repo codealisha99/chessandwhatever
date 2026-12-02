@@ -68,12 +68,12 @@ function SetupScreen({ onStart }: { onStart: (s: Setup) => void }) {
   return (
     <div className="mx-auto grid max-w-[1180px] items-center gap-x-20 gap-y-12 px-5 py-10 sm:px-8 sm:py-16 lg:grid-cols-[minmax(0,460px)_minmax(0,1fr)]">
       <div>
-        <h1 className="display animate-rise text-[clamp(4rem,9vw,6.5rem)]">Practice</h1>
+        <h1 className="display brand-headline animate-rise text-[clamp(4rem,9vw,6.5rem)]">Practice</h1>
         <p className="mt-4 max-w-md text-[16px] leading-relaxed text-ink-300">
           Unrated games against Stockfish, or against a friend on this screen. Take moves back, ask for a hint, and analyse afterwards.
         </p>
 
-        <div className="felt-sunk mt-10 grid grid-cols-2 gap-1.5 rounded-2xl p-1.5" role="tablist">
+        <div className="mt-8 grid grid-cols-2 gap-2" role="tablist">
           {([['bot', 'Against the computer', Bot], ['local', 'Pass and play', Users]] as const).map(([m, label, Icon]) => (
             <button
               key={m}
@@ -81,7 +81,7 @@ function SetupScreen({ onStart }: { onStart: (s: Setup) => void }) {
               role="tab"
               aria-selected={mode === m}
               onClick={() => setMode(m)}
-              className={`flex h-11 items-center justify-center gap-2 rounded-xl text-sm font-semibold transition ${mode === m ? 'felt-raised text-ink-100' : 'text-ink-400 hover:text-ink-200'}`}
+              className="arcade-chip flex h-11 items-center justify-center gap-1.5 rounded-xl px-2 text-xs sm:gap-2 sm:px-3 sm:text-sm"
             >
               <Icon className="size-4" /> {label}
             </button>
@@ -92,9 +92,9 @@ function SetupScreen({ onStart }: { onStart: (s: Setup) => void }) {
           <>
             <div className="mt-8 flex items-end justify-between gap-4">
               <div>
-                <div className="text-[13px] font-medium text-ink-400">Strength</div>
-                <div className="mt-1 text-[1.7rem] font-bold leading-tight">
-                  {lvl.name} <span className="digits text-lg font-semibold text-ink-500">{lvl.elo}</span>
+                <div className="text-xs font-extrabold uppercase tracking-wider text-ink-400">Strength</div>
+                <div className="mt-1 text-[1.7rem] font-extrabold leading-tight">
+                  {lvl.name} <span className="digits text-lg font-bold text-[#C41219]">{lvl.elo}</span>
                 </div>
               </div>
             </div>
@@ -106,9 +106,7 @@ function SetupScreen({ onStart }: { onStart: (s: Setup) => void }) {
                   aria-label={`Level ${l.level}: ${l.name}`}
                   aria-pressed={l.level === level}
                   onClick={() => setLevel(l.level)}
-                  className={`digits h-10 rounded-lg text-[15px] transition ${
-                    l.level === level ? 'bg-chalk-400 text-ink-950 shadow-[inset_0_-2px_0_rgb(0_0_0/0.12)]' : l.level < level ? 'bg-ink-600 text-ink-200' : 'felt-raised text-ink-400 hover:text-ink-100'
-                  }`}
+                  className="arcade-chip digits h-10 rounded-lg text-[15px]"
                 >
                   {l.level}
                 </button>
@@ -116,7 +114,7 @@ function SetupScreen({ onStart }: { onStart: (s: Setup) => void }) {
             </div>
             <p className="annot mt-3 min-h-6 text-[16px] text-ink-300">{lvl.note}</p>
 
-            <div className="mt-7 text-[13px] font-medium text-ink-400">Play as</div>
+            <div className="mt-7 text-xs font-extrabold uppercase tracking-wider text-ink-400">Play as</div>
             <div className="mt-2 grid grid-cols-3 gap-2">
               {(['white', 'random', 'black'] as const).map((c) => (
                 <button
@@ -124,9 +122,7 @@ function SetupScreen({ onStart }: { onStart: (s: Setup) => void }) {
                   type="button"
                   aria-pressed={color === c}
                   onClick={() => setColor(c)}
-                  className={`flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-semibold capitalize transition ${
-                    color === c ? 'felt-raised text-ink-100 ring-2 ring-chalk-400' : 'felt-raised text-ink-400 hover:text-ink-100'
-                  }`}
+                  className="arcade-chip flex h-12 items-center justify-center gap-2 rounded-xl text-sm capitalize"
                 >
                   {c !== 'random' && <img src={pieceUrl(c === 'white' ? 'wK' : 'bK')} alt="" className="size-6" />}
                   {c}
@@ -300,7 +296,11 @@ function OfflineGame({ initial, onNew }: { initial: Saved; onNew: () => void }) 
               onMove={onMove}
             />
             {!live && (
-              <button type="button" onClick={() => setCursor(null)} className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 animate-pop rounded-full bg-chalk-400 px-4 py-1.5 text-xs font-bold text-ink-950 shadow-xl">
+              <button
+                type="button"
+                onClick={() => setCursor(null)}
+                className="arcade-btn arcade-btn-primary absolute bottom-3 left-1/2 z-10 -translate-x-1/2 animate-pop rounded-full px-4 py-1.5 text-xs"
+              >
                 Back to current position
               </button>
             )}
@@ -311,17 +311,17 @@ function OfflineGame({ initial, onNew }: { initial: Saved; onNew: () => void }) 
         <Card className="flex max-h-[calc(100dvh-110px)] min-h-[420px] flex-col overflow-hidden lg:sticky lg:top-20">
           <div className="flex items-center justify-between border-b border-white/5 px-4 py-3">
             <div>
-              <div className="flex items-center gap-2 text-sm font-semibold">
-                {mode === 'bot' ? <Bot className="size-4 text-chalk-400" /> : <Users className="size-4 text-chalk-400" />}
+              <div className="flex items-center gap-2 text-sm font-extrabold">
+                {mode === 'bot' ? <Bot className="size-4 text-[#C41219]" /> : <Users className="size-4 text-[#C41219]" />}
                 {mode === 'bot' ? `Stockfish level ${level.level}` : 'Pass & play'}
               </div>
               <div className="text-xs text-ink-400">{mode === 'bot' ? `${level.name}, plays at ${level.elo.replace("~", "about ")}. Unrated.` : 'Two players, one board'}</div>
             </div>
-            <button type="button" title="Flip board" aria-label="Flip board" onClick={() => setFlipped((f) => !f)} className="flex size-8 items-center justify-center rounded-lg text-ink-400 hover:bg-white/5 hover:text-ink-100">
+            <button type="button" title="Flip board" aria-label="Flip board" onClick={() => setFlipped((f) => !f)} className="arcade-chip flex size-8 items-center justify-center rounded-lg">
               <FlipVertical2 className="size-4" />
             </button>
           </div>
-          {engineError && <div className="bg-loss/10 px-4 py-2 text-xs text-red-200">The engine failed to load. Try reloading the page.</div>}
+          {engineError && <div className="arcade-alert-error mx-3 mt-2 rounded-lg px-3 py-2 text-xs font-semibold">The engine failed to load. Try reloading the page.</div>}
           <MoveList sans={plies.map((p) => p.san)} cursor={shown} onJump={(p) => setCursor(p >= lastIdx ? null : p)} footer={over ? `${over.headline} ${over.detail}` : undefined} />
           <div className="grid grid-cols-2 gap-2 border-t border-white/5 p-3">
             {over ? (

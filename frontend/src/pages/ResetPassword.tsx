@@ -48,7 +48,7 @@ export default function ResetPassword() {
     <div className="flex min-h-[calc(100dvh-64px)] items-center justify-center px-4 py-12">
       <div className="w-full max-w-sm">
         <div className="mb-8">
-          <h1 className="display text-6xl">New password</h1>
+          <h1 className="display brand-headline text-6xl">New password</h1>
           <p className="mt-3 text-[15px] text-ink-400">Choose a strong password for your Chess and Whatever account.</p>
         </div>
 
@@ -74,13 +74,13 @@ export default function ResetPassword() {
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               {!token && (
-                <p role="alert" className="rounded-lg bg-loss/10 px-3 py-2 text-sm text-red-200 ring-1 ring-loss/25">
+                <p role="alert" className="arcade-alert-error rounded-lg px-3 py-2 text-sm font-semibold">
                   No reset token found in link. Please check your email or request a new reset link.
                 </p>
               )}
 
               <label className="block">
-                <span className="mb-1.5 block text-sm font-medium text-ink-300">New password</span>
+                <span className="mb-1.5 block text-sm font-bold text-ink-200">New password</span>
                 <input
                   type="password"
                   required
@@ -88,26 +88,26 @@ export default function ResetPassword() {
                   autoComplete="new-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="felt-sunk h-12 w-full rounded-xl px-4 text-[16px] transition placeholder:text-ink-500 focus:outline-none focus:ring-2 focus:ring-accent-400/70"
+                  className="arcade-input h-12 w-full rounded-xl px-4 text-[16px]"
                   placeholder="At least 6 characters"
                 />
               </label>
 
               <label className="block">
-                <span className="mb-1.5 block text-sm font-medium text-ink-300">Confirm new password</span>
+                <span className="mb-1.5 block text-sm font-bold text-ink-200">Confirm new password</span>
                 <input
                   type="password"
                   required
                   autoComplete="new-password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="felt-sunk h-12 w-full rounded-xl px-4 text-[16px] transition placeholder:text-ink-500 focus:outline-none focus:ring-2 focus:ring-accent-400/70"
+                  className="arcade-input h-12 w-full rounded-xl px-4 text-[16px]"
                   placeholder="Repeat new password"
                 />
               </label>
 
               {error && (
-                <p role="alert" className="rounded-lg bg-loss/10 px-3 py-2 text-sm text-red-200 ring-1 ring-loss/25">
+                <p role="alert" className="arcade-alert-error rounded-lg px-3 py-2 text-sm font-semibold">
                   {error}
                 </p>
               )}

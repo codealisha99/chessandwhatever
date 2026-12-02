@@ -44,19 +44,19 @@ export default function Auth({ mode }: { mode: 'login' | 'signup' }) {
     <div className="flex min-h-[calc(100dvh-64px)] items-center justify-center px-4 py-12">
       <div className="w-full max-w-sm">
         <div className="mb-8">
-          <h1 className="display text-6xl">{isSignup ? 'Join the board' : 'Welcome back'}</h1>
+          <h1 className="display brand-headline text-6xl">{isSignup ? 'Join the board' : 'Welcome back'}</h1>
           <p className="mt-3 text-[15px] text-ink-400">{isSignup ? 'Create an account to keep your rating and history.' : 'Sign in to continue playing.'}</p>
         </div>
         <Card className="p-6">
           {user?.isGuest && isSignup && (
-            <div className="mb-4 rounded-xl bg-ink-800 p-3 text-[13px] text-ink-300">
+            <div className="mb-4 rounded-xl border-2 border-[#171717] bg-[#FFF4D6] p-3 text-[13px] text-ink-200">
               You're playing as <b>{user.username}</b>. A new account starts fresh at 1200.
             </div>
           )}
 
           <a
             href={getGoogleAuthUrl()}
-            className="flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-white/10 bg-white/5 text-sm font-medium text-ink-100 transition hover:bg-white/10 hover:border-white/20"
+            className="arcade-btn arcade-btn-secondary flex h-12 w-full items-center justify-center gap-3 rounded-xl text-sm"
           >
             <svg className="size-4" viewBox="0 0 24 24">
               <path
@@ -79,8 +79,8 @@ export default function Auth({ mode }: { mode: 'login' | 'signup' }) {
             Continue with Google
           </a>
 
-          <div className="my-5 flex items-center gap-3 text-xs text-ink-500">
-            <div className="h-px flex-1 bg-white/8" /> or with username <div className="h-px flex-1 bg-white/8" />
+          <div className="my-5 flex items-center gap-3 text-xs font-semibold text-ink-500">
+            <div className="h-px flex-1 bg-[#171717]/15" /> or with username <div className="h-px flex-1 bg-[#171717]/15" />
           </div>
 
           <form onSubmit={submit} className="space-y-4" noValidate>
@@ -89,14 +89,14 @@ export default function Auth({ mode }: { mode: 'login' | 'signup' }) {
 
             {!isSignup && (
               <div className="flex justify-end">
-                <Link to="/forgot-password" className="text-xs text-ink-400 hover:text-ink-200 hover:underline">
+                <Link to="/forgot-password" className="text-xs font-semibold text-ink-400 hover:text-[#C41219] hover:underline">
                   Forgot password?
                 </Link>
               </div>
             )}
 
             {error && (
-              <p role="alert" className="rounded-lg bg-loss/10 px-3 py-2 text-sm text-red-200 ring-1 ring-loss/25">
+              <p role="alert" className="arcade-alert-error rounded-lg px-3 py-2 text-sm font-semibold">
                 {error}
               </p>
             )}
@@ -105,8 +105,8 @@ export default function Auth({ mode }: { mode: 'login' | 'signup' }) {
             </Button>
           </form>
 
-          <div className="my-5 flex items-center gap-3 text-xs text-ink-500">
-            <div className="h-px flex-1 bg-white/8" /> or <div className="h-px flex-1 bg-white/8" />
+          <div className="my-5 flex items-center gap-3 text-xs font-semibold text-ink-500">
+            <div className="h-px flex-1 bg-[#171717]/15" /> or <div className="h-px flex-1 bg-[#171717]/15" />
           </div>
           <Button className="w-full" loading={busy === 'guest'} onClick={() => run('guest', playAsGuest)}>
             <UserRound className="size-4" /> Continue as guest
@@ -126,14 +126,14 @@ export default function Auth({ mode }: { mode: 'login' | 'signup' }) {
 function Field({ label, value, onChange, type = 'text', autoComplete, autoFocus }: { label: string; value: string; onChange: (v: string) => void; type?: string; autoComplete?: string; autoFocus?: boolean }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-sm font-medium text-ink-300">{label}</span>
+      <span className="mb-1.5 block text-sm font-bold text-ink-200">{label}</span>
       <input
         type={type}
         value={value}
         autoComplete={autoComplete}
         autoFocus={autoFocus}
         onChange={(e) => onChange(e.target.value)}
-        className="felt-sunk h-12 w-full rounded-xl px-4 text-[16px] transition placeholder:text-ink-500 focus:outline-none focus:ring-2 focus:ring-accent-400/70"
+        className="arcade-input h-12 w-full rounded-xl px-4 text-[16px]"
       />
     </label>
   )

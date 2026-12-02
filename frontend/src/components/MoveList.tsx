@@ -70,8 +70,11 @@ export function MoveList({ sans, cursor, onJump, footer }: Props) {
         ) : (
           <div>
             {rows.map((i) => (
-              <div key={i} className="grid grid-cols-[2.75rem_1fr_1fr] items-center border-b border-white/[0.04] py-0.5">
-                <span className="digits pl-1 text-[15px] text-ink-500">{i / 2 + 1}</span>
+              <div
+                key={i}
+                className={`grid grid-cols-[2.75rem_1fr_1fr] items-center rounded-md border-b border-[#171717]/10 py-0.5 ${(i / 2) % 2 === 1 ? 'bg-[#FFF4D6]/60' : ''}`}
+              >
+                <span className="digits pl-1.5 text-[14px] text-ink-500">{i / 2 + 1}</span>
                 {cell(i)}
                 {cell(i + 1)}
               </div>
@@ -80,7 +83,7 @@ export function MoveList({ sans, cursor, onJump, footer }: Props) {
         )}
         {footer && <div className="annot mt-4 border-t border-white/[0.06] px-2 pt-3 text-[16px] text-ink-200">{footer}</div>}
       </div>
-      <div className="grid grid-cols-4 gap-1 border-t border-white/5 p-2">
+      <div className="grid grid-cols-4 gap-1.5 border-t border-white/5 bg-[#FFF4D6]/60 p-2">
         {nav.map(({ icon: Icon, to, label }) => (
           <button
             key={label}
@@ -88,7 +91,7 @@ export function MoveList({ sans, cursor, onJump, footer }: Props) {
             aria-label={label}
             disabled={sans.length === 0}
             onClick={() => onJump(to)}
-            className="flex h-9 items-center justify-center rounded-lg text-ink-400 transition-colors hover:bg-white/5 hover:text-ink-100 disabled:opacity-30"
+            className="arcade-chip flex h-9 items-center justify-center rounded-lg disabled:opacity-35"
           >
             <Icon className="size-5" />
           </button>

@@ -94,15 +94,15 @@ export function ClockDemo() {
         </dl>
       </div>
 
-      <figure ref={ref} className="felt-raised rounded-[28px] p-6 sm:p-8">
+      <figure ref={ref} className="arcade-card rounded-[24px] p-6 sm:p-8">
         <div className="grid gap-x-4 gap-y-6 pt-2 min-[440px]:grid-cols-2">
           {(['white', 'black'] as const).map((c) => (
             <div key={c}>
               <Clock ms={s.ms[c]} at={s.at} ticking={ticking === c} size="lg" />
-              <div className="mt-3 flex items-center gap-2 text-[13px] text-ink-400">
-                <span className={`size-3 rounded-full ${c === 'white' ? 'bg-chalk-300' : 'bg-ink-950 ring-1 ring-white/20'}`} />
+              <div className="mt-3 flex items-center gap-2 text-[13px] font-semibold text-ink-400">
+                <span className={`size-3 rounded-full border-2 border-[#171717] ${c === 'white' ? 'bg-white' : 'bg-[#171717]'}`} />
                 {name(c)}
-                {s.turn === c && <span className="text-accent-300">to move</span>}
+                {s.turn === c && <span className="font-extrabold text-[#C41219]">to move</span>}
               </div>
             </div>
           ))}

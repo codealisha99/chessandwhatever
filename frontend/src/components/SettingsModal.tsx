@@ -7,7 +7,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
   return (
     <Modal open={open} onClose={onClose} label="Settings">
       <h2 className="display text-4xl">Settings</h2>
-      <div className="mt-6 text-sm font-semibold text-ink-300">Board</div>
+      <div className="mt-6 text-xs font-extrabold uppercase tracking-wider text-ink-400">Board theme</div>
       <div className="mt-3 grid grid-cols-3 gap-2.5">
         {(Object.keys(BOARD_THEMES) as BoardTheme[]).map((key) => {
           const t = BOARD_THEMES[key]
@@ -16,15 +16,16 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
             <button
               key={key}
               type="button"
+              aria-pressed={active}
               onClick={() => update({ boardTheme: key })}
-              className={`group rounded-xl p-1.5 text-left transition ${active ? 'bg-ink-700 ring-2 ring-chalk-400' : 'bg-ink-800 hover:bg-ink-700'}`}
+              className="arcade-chip group rounded-xl p-1.5 text-left"
             >
-              <div className="grid aspect-[2/1] grid-cols-4 overflow-hidden rounded-lg">
+              <div className="grid aspect-[2/1] grid-cols-4 overflow-hidden rounded-md border border-[#171717]">
                 {Array.from({ length: 8 }, (_, i) => (
                   <div key={i} style={{ background: (i + Math.floor(i / 4)) % 2 === 0 ? t.light : t.dark }} />
                 ))}
               </div>
-              <div className={`mt-1.5 px-1 text-xs font-medium ${active ? 'text-ink-100' : 'text-ink-400'}`}>{t.name}</div>
+              <div className="mt-1.5 px-1 text-xs font-bold text-[#171717]">{t.name}</div>
             </button>
           )
         })}

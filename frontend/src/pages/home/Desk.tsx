@@ -36,23 +36,23 @@ export function Desk({ user }: { user: User }) {
       {current && (
         <Link
           to={`/play/${current.id}`}
-          className="mb-6 flex items-center justify-between gap-4 rounded-2xl bg-chalk-400 px-5 py-4 text-ink-950 shadow-[0_0_0_1px_var(--color-accent-500),0_16px_40px_-16px_rgb(91_140_255/0.5)] transition hover:bg-chalk-200"
+          className="mb-6 flex items-center justify-between gap-4 rounded-2xl border-[3px] border-[#171717] bg-[#FFD522] px-5 py-4 text-[#171717] shadow-[5px_5px_0_#171717] transition hover:-translate-y-0.5"
         >
           <span>
-            <span className="flex items-center gap-2 text-[13px] font-semibold text-ink-700">
-              <span className="size-1.5 animate-pulse rounded-full bg-accent-700" /> Game in progress
+            <span className="flex items-center gap-2 text-[12px] font-extrabold uppercase tracking-wider text-[#C41219]">
+              <span className="size-2 animate-pulse rounded-full bg-[#E71920]" /> Game in progress
             </span>
-            <span className="mt-0.5 block text-[17px] font-semibold">
+            <span className="mt-0.5 block text-[17px] font-extrabold">
               Against {current.you === 'white' ? current.black.username : current.white.username}, {current.tc.replace('+', ' + ')}
             </span>
           </span>
-          <span className="flex items-center gap-1.5 text-sm font-semibold">
+          <span className="flex items-center gap-1.5 text-sm font-extrabold">
             Resume <ArrowRight className="size-4" />
           </span>
         </Link>
       )}
 
-      <div className="rating-card felt-raised rounded-[24px] p-6 sm:p-7">
+      <div className="rating-card p-6 sm:p-7">
         <div className="flex items-end justify-between gap-6">
           <div>
             <div className="text-[13px] text-ink-400 font-bold uppercase tracking-wider">Your rating</div>

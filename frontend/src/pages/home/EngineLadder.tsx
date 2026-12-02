@@ -22,7 +22,7 @@ export function EngineLadder() {
 
       {/* wide screens: the levels placed on a rating scale */}
       <div className="relative mt-16 hidden h-36 md:block">
-        <div className="absolute inset-x-0 top-[46px] h-px bg-gradient-to-r from-ink-600 via-ink-500 to-accent-500" aria-hidden />
+        <div className="absolute inset-x-0 top-[46px] h-[3px] rounded-full bg-[#171717]" aria-hidden />
         <ol className="contents">
           {BOT_LEVELS.map((l) => {
             const on = l.level === active
@@ -35,12 +35,12 @@ export function EngineLadder() {
                   aria-label={`Practice against ${l.name}, level ${l.level}, ${l.elo}`}
                   className="group flex flex-col items-center gap-2.5 rounded-xl px-2 py-1 focus-visible:outline-offset-4"
                 >
-                  <span className={`whitespace-nowrap text-[14px] font-semibold transition-colors ${on ? 'text-ink-100' : 'text-ink-400 group-hover:text-ink-200'}`}>{l.name}</span>
+                  <span className={`whitespace-nowrap text-[14px] font-bold transition-colors ${on ? 'text-[#C41219]' : 'text-ink-400 group-hover:text-ink-100'}`}>{l.name}</span>
                   <span
-                    className={`size-3.5 rounded-full ring-4 ring-ink-900 transition-transform duration-200 ${on ? 'scale-125 bg-accent-400' : 'bg-ink-400 group-hover:bg-ink-200'}`}
+                    className={`size-4 rounded-full border-2 border-[#171717] transition-transform duration-200 ${on ? 'scale-125 bg-[#FFD522] shadow-[2px_2px_0_#171717]' : 'bg-white group-hover:bg-[#FFD522]'}`}
                     aria-hidden
                   />
-                  <span className={`digits mt-5 text-[13px] ${on ? 'text-accent-300' : 'text-ink-500'}`}>{l.elo}</span>
+                  <span className={`digits mt-5 text-[13px] ${on ? 'text-[#171717]' : 'text-ink-500'}`}>{l.elo}</span>
                 </Link>
               </li>
             )

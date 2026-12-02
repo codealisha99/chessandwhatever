@@ -1,305 +1,479 @@
 /* ==========================================================================
-   GAMBIT: COMIC BOOK CHIC THEME (theme.css)
-   A retro comic book styling layer for Gambit Chess.
-   Adheres to strict visual-only non-regression guidelines.
+   CHESS AND WHATEVER — COMIC-BOOK ARCADE DESIGN SYSTEM (theme.css)
+   Visual source of truth: the Chess and Whatever logo
+     - Brand red (#E71920), bright yellow (#FFD522), thick ink black (#171717)
+     - Warm comic-paper cream (#FFF4D6), crisp white cards (#FFFFFF)
+   Typography discipline:
+     - Expressive display font (Bangers) ONLY for major headings & brand moments
+     - Clean geometric sans (Archivo) for nav, controls, notation, stats & forms
    ========================================================================== */
 
-/* ==========================================================================
-   1. TOKENS & PALETTE VARIABLES
-   ========================================================================== */
 :root {
-  /* Core Comic Palette */
-  --paper: #FFF4DC;         /* Vintage cream paper */
-  --paper-hi: #FFFDF5;      /* Crisp paper highlight */
-  --ink: #1B1B1E;           /* Deep rich comic ink */
-  --yellow: #FFD23F;        /* Vibrant comic action yellow */
-  --red: #D62839;           /* Comic red (5.1:1 on cream bg, 4.97:1 white on red) */
-  --red-bright: var(--red); /* Reused for high contrast */
-  --pink: #EE4266;          /* Action punch pink */
-  --teal: #2EC4B6;          /* Retro halftone teal */
-  --wood: #C48A4E;          /* Tan tournament clock wood */
-  --wood-dark: #8B5A2B;     /* Deep shadow wood */
-  --brass: #D4A72C;         /* Vintage clock brass */
+  /* Core Brand Palette (derived from the Chess and Whatever logo) */
+  --brand-red: #E71920;
+  --brand-red-deep: #C41219;    /* ≥ 5.4:1 contrast with #FFFFFF text */
+  --brand-yellow: #FFD522;
+  --brand-yellow-deep: #EAB800;
+  --ink: #171717;
+  --ink-soft: #2B2B30;
+  --cream: #FFF4D6;
+  --cream-deep: #F6E6BD;
+  --surface: #FFFFFF;
+  --muted: #4A4A52;             /* ≥ 7.8:1 on cream/white */
+  --muted-soft: #5F5F69;        /* ≥ 5.5:1 on cream/white */
 
-  /* Structural comic styling */
-  --shadow-hard: 6px 6px 0 var(--ink);
-  --shadow-card: 8px 8px 0 var(--ink);
+  /* Accessible semantic accents for light paper/white surfaces */
+  --status-win: #117A4B;        /* ≥ 5.1:1 on white/cream */
+  --status-loss: #C41219;       /* ≥ 5.4:1 on white/cream */
+  --status-teal: #0F9D8F;
+
+  /* Backward-compatible aliases */
+  --paper: var(--cream);
+  --paper-hi: var(--surface);
+  --yellow: var(--brand-yellow);
+  --red: var(--brand-red-deep);
+
+  /* Borders, Radii & Controlled Comic Offset Shadows */
+  --border-ink: 2.5px solid var(--ink);
   --border-thick: 3px solid var(--ink);
+  --shadow-xs: 2px 2px 0 var(--ink);
+  --shadow-sm: 3px 3px 0 var(--ink);
+  --shadow-md: 5px 5px 0 var(--ink);
+  --shadow-lg: 7px 7px 0 var(--ink);
 
-  /* Comic Typography */
-  --font-comic: 'Comic Neue', cursive, sans-serif;
-  --font-bangers: 'Bangers', cursive, sans-serif;
-  --font-digits: 'Rubik Mono One', monospace;
-  --font-analog: 'Playfair Display', serif;
+  /* Typography */
+  --font-display: 'Bangers', 'Archivo', ui-sans-serif, sans-serif;
+  --font-ui: 'Archivo', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-annot: 'Newsreader', ui-serif, Georgia, serif;
 
-  /* Force light color-scheme */
-  color-scheme: light !important;
+  color-scheme: light;
 
-  /* ==========================================================================
-     TOKEN-LEVEL CONTRAST CORRECTION
-     Remaps Tailwind color tokens from dark midnight theme to comic paper theme.
-     Fixes invisible text globally without fragile per-element overrides.
-     ========================================================================== */
+  /* Tailwind v4 token remapping — ensures all existing utility classes maintain WCAG AA contrast on cream/white */
   --color-ink-100: var(--ink);
-  --color-ink-200: var(--ink);
-  --color-ink-300: #2C2C32;
-  --color-ink-400: #42424A;
-  --color-ink-500: #555560;
-  --color-ink-600: #686875;
-  --color-ink-700: var(--ink);
-  --color-ink-800: var(--ink);
-  --color-ink-850: var(--paper-hi);
-  --color-ink-900: var(--paper);
+  --color-ink-200: #232328;
+  --color-ink-300: #36363D;
+  --color-ink-400: var(--muted);
+  --color-ink-500: var(--muted-soft);
+  --color-ink-600: #757580;
+  --color-ink-700: #E5D6AE;
+  --color-ink-800: var(--cream-deep);
+  --color-ink-850: var(--surface);
+  --color-ink-900: var(--cream);
   --color-ink-950: var(--ink);
 
-  --color-chalk-400: var(--yellow);
-  --color-accent-300: var(--ink);
-  --color-accent-400: var(--ink);
-  --color-accent-500: var(--pink);
+  --color-chalk-200: #FFE466;
+  --color-chalk-300: #FFF8E1;
+  --color-chalk-400: var(--brand-yellow);
+  --color-chalk-500: var(--brand-yellow-deep);
+  --color-chalk-600: #D1A400;
+
+  --color-accent-300: var(--brand-red-deep);
+  --color-accent-400: var(--brand-red);
+  --color-accent-500: var(--brand-red);
+  --color-accent-700: var(--brand-red-deep);
+
+  --color-flag: var(--brand-red);
+  --color-flag-deep: var(--brand-red-deep);
+  --color-win: var(--status-win);
+  --color-loss: var(--status-loss);
+  --color-draw: var(--muted);
 }
 
 /* ==========================================================================
-   2. GLOBAL BASE: HALFTONE PAPER & COMIC TYPOGRAPHY
+   1. BASE CANVAS & TYPOGRAPHY HIERARCHY
    ========================================================================== */
 html {
-  background-color: var(--paper) !important;
-  color: var(--ink) !important;
+  background-color: var(--cream);
+  color: var(--ink);
 }
 
 body {
-  min-height: 100dvh !important;
-  background-color: var(--paper) !important;
-  color: var(--ink) !important;
-  font-family: var(--font-comic) !important;
-  font-weight: 700 !important;
-  /* Dual-offset halftone dot pattern on 14px grid */
+  min-height: 100dvh;
+  background-color: var(--cream);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-weight: 400;
+  /* Subtle vintage comic halftone paper texture — supportive, never distracting */
   background-image:
-    radial-gradient(circle at center, rgba(27, 27, 30, 0.12) 1.5px, transparent 1.6px),
-    radial-gradient(circle at center, rgba(27, 27, 30, 0.07) 1.2px, transparent 1.3px) !important;
-  background-size: 14px 14px, 14px 14px !important;
-  background-position: 0 0, 7px 7px !important;
-  background-attachment: fixed !important;
+    radial-gradient(circle at center, rgba(23, 23, 23, 0.085) 1.25px, transparent 1.35px),
+    radial-gradient(circle at center, rgba(231, 25, 32, 0.035) 1px, transparent 1.1px);
+  background-size: 16px 16px, 16px 16px;
+  background-position: 0 0, 8px 8px;
+  background-attachment: fixed;
 }
 
-/* Headings and display labels */
-h1, h2, h3, h4, h5, h6,
-.display,
-.wordmark {
-  font-family: var(--font-bangers) !important;
-  letter-spacing: 0.06em !important;
-  color: var(--ink) !important;
+::selection {
+  background: var(--brand-yellow);
+  color: var(--ink);
 }
 
-/* Lobby Hero Heading */
-.lobby-heading {
-  color: var(--red) !important;
-  font-family: var(--font-bangers) !important;
-  letter-spacing: 0.05em !important;
-  line-height: 0.88 !important;
-  text-shadow: 3px 3px 0 var(--ink) !important;
+/* Expressive comic display typography reserved for major headings */
+.display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-stretch: normal;
+  letter-spacing: 0.04em;
+  line-height: 0.94;
+  color: var(--ink);
 }
 
-/* Accessible focus ring: 3px yellow outline, 2px offset */
-:focus-visible,
-button:focus-visible,
-a:focus-visible,
-[type="button"]:focus-visible,
-[type="submit"]:focus-visible {
-  outline: 3px solid var(--yellow) !important;
-  outline-offset: 2px !important;
+/* Signature logo-inspired hero display headline: red fill + yellow 3D shadow + ink outline */
+.brand-headline {
+  font-family: var(--font-display);
+  color: var(--brand-red);
+  letter-spacing: 0.04em;
+  line-height: 0.88;
+  -webkit-text-stroke: 2px var(--ink);
+  paint-order: stroke fill;
+  text-shadow:
+    4px 4px 0 var(--brand-yellow),
+    6px 6px 0 var(--ink);
+}
+
+/* Clean tabular figures for clocks, ratings, move counts, and stats */
+.digits {
+  font-family: var(--font-ui);
+  font-stretch: 82%;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Editorial italic commentary */
+.annot {
+  font-family: var(--font-annot);
+  font-style: italic;
+}
+
+/* Accessible keyboard focus ring */
+:focus-visible {
+  outline: 3px solid var(--brand-red);
+  outline-offset: 2px;
+}
+
+header :focus-visible,
+footer :focus-visible {
+  outline: 3px solid var(--brand-yellow);
+  outline-offset: 2px;
+}
+
+/* Scrollbars tuned for warm cream/white surfaces */
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(23, 23, 23, 0.32) transparent;
 }
 
 /* ==========================================================================
-   3. NAV BAR
-   Solid ink bar, 3px yellow bottom border, hard shadow beneath.
-   Yellow tilted logo, comic red links with wobble, cream user & status.
+   2. SHARED SURFACES & COMIC GRAPHIC ACCENTS
    ========================================================================== */
-header,
-header.sticky {
-  background-color: var(--ink) !important;
-  border-bottom: 3px solid var(--yellow) !important;
-  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35), 0 10px 24px -6px rgba(27, 27, 30, 0.5) !important;
-  backdrop-filter: none !important;
+
+/* Arcade raised surface (replaces dark-mode felt-raised) */
+.felt-raised {
+  background: var(--surface);
+  border: var(--border-ink);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Recessed light well (replaces murky dark-mode felt-sunk for inputs, tabs, code boxes) */
+.felt-sunk {
+  background: var(--surface);
+  color: var(--ink);
+  border: var(--border-ink);
+  box-shadow: inset 0 2px 0 rgba(23, 23, 23, 0.08);
+}
+
+/* Shared Card panel */
+.arcade-card {
+  background: var(--surface);
+  color: var(--ink);
+  border: var(--border-thick);
+  box-shadow: var(--shadow-md);
+}
+
+/* Subtle halftone banner accent for branded promo cards */
+.arcade-halftone-red {
+  background-color: var(--brand-red-deep);
+  color: #FFFFFF;
+  border: var(--border-thick);
+  box-shadow: var(--shadow-lg);
+  background-image:
+    radial-gradient(circle at center, rgba(255, 255, 255, 0.13) 1.3px, transparent 1.4px);
+  background-size: 14px 14px;
+}
+
+.arcade-halftone-yellow {
+  background-color: var(--brand-yellow);
+  color: var(--ink);
+  border: var(--border-thick);
+  box-shadow: var(--shadow-lg);
+  background-image:
+    radial-gradient(circle at center, rgba(23, 23, 23, 0.09) 1.3px, transparent 1.4px);
+  background-size: 14px 14px;
+}
+
+/* Comic badge pill (e.g. hero kicker, active status) */
+.arcade-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: 9999px;
+  background-color: var(--brand-yellow);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: var(--shadow-xs);
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Crisp ink dividers replacing invisible dark-mode border-white/* hairlines inside light cards */
+.arcade-card .border-white\/5,
+.arcade-card .border-white\/\[0\.04\],
+.arcade-card .border-white\/\[0\.05\],
+.arcade-card .border-white\/\[0\.06\],
+.arcade-card .border-white\/\[0\.07\],
+.arcade-card .border-white\/\[0\.08\],
+main .border-white\/5,
+main .border-white\/\[0\.05\],
+main .border-white\/\[0\.06\],
+main .border-white\/\[0\.07\],
+main .border-white\/\[0\.08\] {
+  border-color: rgba(23, 23, 23, 0.14);
+}
+
+main .divide-white\/\[0\.06\] > :not(:first-child),
+main .divide-white\/\[0\.07\] > :not(:first-child),
+.arcade-modal .divide-white\/5 > :not(:first-child) {
+  border-color: rgba(23, 23, 23, 0.14);
+}
+
+/* ==========================================================================
+   3. SHARED BUTTONS & INTERACTIVE CONTROLS
+   ========================================================================== */
+.arcade-btn {
+  font-family: var(--font-ui);
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  border: var(--border-ink);
+  box-shadow: var(--shadow-sm);
+  transition: transform 110ms ease, box-shadow 110ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.arcade-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.arcade-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+.arcade-btn:disabled {
+  opacity: 0.45;
+  box-shadow: 2px 2px 0 rgba(23, 23, 23, 0.45);
+}
+
+.arcade-btn-primary {
+  background-color: var(--brand-red-deep);
+  color: #FFFFFF;
+}
+
+.arcade-btn-primary:hover:not(:disabled) {
+  background-color: var(--brand-red);
+  color: #FFFFFF;
+}
+
+.arcade-btn-secondary {
+  background-color: var(--surface);
+  color: var(--ink);
+}
+
+.arcade-btn-secondary:hover:not(:disabled) {
+  background-color: var(--brand-yellow);
+  color: var(--ink);
+}
+
+.arcade-btn-ghost {
+  background-color: transparent;
+  color: var(--ink);
+  border-color: rgba(23, 23, 23, 0.25);
+  box-shadow: none;
+}
+
+.arcade-btn-ghost:hover:not(:disabled) {
+  background-color: var(--cream-deep);
+  border-color: var(--ink);
+  box-shadow: var(--shadow-xs);
+}
+
+.arcade-btn-danger {
+  background-color: var(--ink);
+  color: var(--brand-yellow);
+  border-color: var(--ink);
+}
+
+.arcade-btn-danger:hover:not(:disabled) {
+  background-color: var(--brand-red-deep);
+  color: #FFFFFF;
+}
+
+/* Segmented pills & selectable option chips (Practice tabs, strength levels, color picker, FriendInvite) */
+.arcade-chip {
+  font-family: var(--font-ui);
+  font-weight: 700;
+  background-color: var(--surface);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: var(--shadow-xs);
+  transition: transform 110ms ease, box-shadow 110ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.arcade-chip:hover:not(:disabled) {
+  background-color: var(--cream);
+  transform: translate(-1px, -1px);
+  box-shadow: var(--shadow-sm);
+}
+
+.arcade-chip[aria-pressed="true"],
+.arcade-chip[aria-selected="true"],
+.arcade-chip[aria-checked="true"] {
+  background-color: var(--brand-yellow);
+  color: var(--ink);
+  border: 2.5px solid var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+
+/* ==========================================================================
+   4. NAVBAR & FOOTER
+   ========================================================================== */
+.arcade-header {
+  background-color: var(--ink);
+  border-bottom: 3px solid var(--brand-yellow);
+  box-shadow: 0 4px 0 rgba(23, 23, 23, 0.22);
 }
 
 /* Chess and Whatever Brand Logo (preserves original transparent PNG artwork) */
 header a.brand-logo,
 footer a.brand-logo {
-  display: inline-flex !important;
-  align-items: center !important;
-  line-height: 0 !important;
-  transition: transform 150ms ease !important;
+  display: inline-flex;
+  align-items: center;
+  line-height: 0;
+  transition: transform 150ms ease;
 }
 
 header a.brand-logo:hover,
 footer a.brand-logo:hover {
-  transform: scale(1.04) !important;
+  transform: scale(1.04);
 }
 
 a.brand-logo img {
-  display: block !important;
-  width: auto !important;
-  object-fit: contain !important;
+  display: block;
+  width: auto;
+  object-fit: contain;
 }
 
-/* Navigation Links */
-header nav a {
-  font-family: var(--font-bangers) !important;
-  text-transform: uppercase !important;
-  letter-spacing: 0.08em !important;
-  font-size: 1.25rem !important;
-  color: var(--red) !important;
-  position: relative !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  transition: color 150ms ease, transform 150ms ease !important;
+/* Clean, readable navigation links (Archivo bold, never cramped comic font) */
+.arcade-nav-link {
+  font-family: var(--font-ui);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--cream);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.45rem 0.15rem;
+  transition: color 140ms ease;
 }
 
-/* Hover: turns yellow with small wobble */
-header nav a:hover {
-  color: var(--yellow) !important;
-  animation: comic-wobble 0.3s ease-in-out !important;
+.arcade-nav-link:hover {
+  color: var(--brand-yellow);
 }
 
-@keyframes comic-wobble {
-  0% { transform: rotate(0deg); }
-  25% { transform: rotate(-3deg) scale(1.06); }
-  75% { transform: rotate(3deg) scale(1.06); }
-  100% { transform: rotate(0deg) scale(1); }
+.arcade-nav-link.active,
+.arcade-nav-link[aria-current="page"] {
+  color: var(--brand-yellow);
 }
 
-/* Current active page: red text + 4px yellow underline */
-header nav a.active,
-header nav a[aria-current="page"] {
-  color: var(--red) !important;
+.arcade-nav-link.active::after,
+.arcade-nav-link[aria-current="page"]::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 3px;
+  border-radius: 9999px;
+  background-color: var(--brand-red);
+  box-shadow: 0 2px 0 var(--brand-yellow);
 }
 
-header nav a.active::after,
-header nav a[aria-current="page"]::after {
-  content: '' !important;
-  position: absolute !important;
-  left: 0 !important;
-  right: 0 !important;
-  bottom: -4px !important;
-  height: 4px !important;
-  background-color: var(--yellow) !important;
-  border-radius: 2px !important;
-  display: block !important;
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4) !important;
+/* Navbar icon buttons (Settings, Sign out, Mobile Menu) */
+.arcade-nav-icon {
+  background-color: var(--brand-yellow);
+  color: var(--ink);
+  border: 2px solid #000000;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.6);
+  transition: transform 110ms ease, background-color 140ms ease, color 140ms ease;
 }
 
-/* Right cluster: "Connected" = teal dot + cream text */
-header span[role="status"] {
-  color: var(--paper) !important;
-  font-family: var(--font-comic) !important;
-  font-weight: 700 !important;
+.arcade-nav-icon:hover {
+  background-color: var(--brand-red);
+  color: #FFFFFF;
+  transform: translate(-1px, -1px);
 }
 
-header span[role="status"] span.rounded-full {
-  background-color: var(--teal) !important;
-  box-shadow: 0 0 0 2px var(--ink), 0 0 6px var(--teal) !important;
+.arcade-nav-cta {
+  background-color: var(--brand-yellow);
+  color: var(--ink);
+  border: 2px solid #000000;
+  box-shadow: 2px 2px 0 var(--brand-red);
+  font-family: var(--font-ui);
+  font-weight: 800;
+  transition: transform 110ms ease, background-color 140ms ease, color 140ms ease;
 }
 
-/* Avatar: yellow circle with ink letter */
-header .rounded-\[28\%\] {
-  background: var(--yellow) !important;
-  color: var(--ink) !important;
-  border: 2px solid var(--ink) !important;
-  box-shadow: 2px 2px 0 var(--paper) !important;
-  font-family: var(--font-bangers) !important;
-  font-weight: 900 !important;
+.arcade-nav-cta:hover {
+  background-color: var(--brand-red);
+  color: #FFFFFF;
+  transform: translate(-1px, -1px);
 }
 
-/* Username cream; rating/UNRATED yellow */
-header a[href^="/u/"] span span.font-semibold {
-  color: var(--paper) !important;
-  font-family: var(--font-comic) !important;
-  font-size: 0.95rem !important;
+/* Branded dark-ink footer mirroring the navbar */
+.arcade-footer {
+  background-color: var(--ink);
+  color: var(--cream);
+  border-top: 3px solid var(--brand-yellow);
 }
 
-header a[href^="/u/"] span span.digits {
-  color: var(--yellow) !important;
-  font-family: var(--font-bangers) !important;
-  font-size: 0.9rem !important;
-  letter-spacing: 0.05em !important;
+.arcade-footer a {
+  color: var(--cream);
+  transition: color 140ms ease;
 }
 
-/* Settings and Logout buttons: yellow comic buttons */
-header button,
-header [aria-label="Settings"],
-header [aria-label="Sign out"],
-header [aria-label="Menu"] {
-  background-color: var(--yellow) !important;
-  color: var(--ink) !important;
-  border: 2px solid var(--ink) !important;
-  border-radius: 8px !important;
-  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.5) !important;
-}
-
-header [aria-label="Settings"]:hover,
-header [aria-label="Sign out"]:hover,
-header [aria-label="Menu"]:hover {
-  background-color: var(--pink) !important;
-  color: #FFFFFF !important;
-}
-
-/* Unauthenticated auth buttons in Nav */
-header a[href="/login"] {
-  color: var(--paper) !important;
-  font-family: var(--font-bangers) !important;
-  letter-spacing: 0.06em !important;
-  font-size: 1.1rem !important;
-}
-
-header a[href="/signup"] {
-  background-color: var(--yellow) !important;
-  color: var(--ink) !important;
-  border: 2px solid var(--ink) !important;
-  border-radius: 8px !important;
-  box-shadow: 2px 2px 0 rgba(0,0,0,0.5) !important;
-  font-family: var(--font-bangers) !important;
-  letter-spacing: 0.06em !important;
-}
-
-header a[href="/signup"]:hover {
-  background-color: var(--pink) !important;
-  color: #FFFFFF !important;
-}
-
-/* Mobile Nav Drawer */
-header .md\:hidden.border-b {
-  background-color: var(--ink) !important;
-  border-bottom: 3px solid var(--yellow) !important;
-}
-
-header .md\:hidden a {
-  color: var(--red) !important;
-  font-family: var(--font-bangers) !important;
-  font-size: 1.3rem !important;
+.arcade-footer a:hover {
+  color: var(--brand-yellow);
 }
 
 /* ==========================================================================
-   4. RATING CARD
-   Background: var(--red) with white text, 3px ink border, 8px hard shadow.
-   Halftone paper texture, crisp white stats and links.
+   5. HOMEPAGE: RATING CARD & TIME-CONTROL TILES
    ========================================================================== */
 .rating-card {
-  background-color: var(--red) !important;
-  color: #FFFFFF !important;
-  border: 3px solid var(--ink) !important;
-  border-radius: 24px !important;
-  box-shadow: 8px 8px 0 var(--ink) !important;
-  /* Faint paper-white halftone dot pattern behind the text */
+  background-color: var(--brand-red-deep);
+  color: #FFFFFF;
+  border: var(--border-thick);
+  border-radius: 22px;
+  box-shadow: var(--shadow-lg);
   background-image:
-    radial-gradient(circle at center, rgba(255, 255, 255, 0.14) 1.5px, transparent 1.6px),
-    radial-gradient(circle at center, rgba(255, 255, 255, 0.08) 1.2px, transparent 1.3px) !important;
-  background-size: 14px 14px, 14px 14px !important;
-  background-position: 0 0, 7px 7px !important;
+    radial-gradient(circle at center, rgba(255, 255, 255, 0.14) 1.3px, transparent 1.4px);
+  background-size: 14px 14px;
 }
 
-/* Force white text on all rating card children */
 .rating-card,
-.rating-card *,
 .rating-card h2,
 .rating-card span,
 .rating-card div,
@@ -312,185 +486,180 @@ header .md\:hidden a {
 .rating-card .text-win,
 .rating-card .text-draw,
 .rating-card .text-loss {
-  color: #FFFFFF !important;
+  color: #FFFFFF;
 }
 
-/* Empty state message */
 .rating-card .annot {
-  color: rgba(255, 255, 255, 0.92) !important;
-  font-style: italic !important;
+  color: rgba(255, 255, 255, 0.92);
 }
 
-/* "Your profile" link */
 .rating-card a {
-  color: #FFFFFF !important;
-  text-decoration: underline !important;
-  text-decoration-thickness: 2px !important;
-  text-underline-offset: 4px !important;
-  transition: text-decoration-thickness 150ms ease !important;
+  color: var(--brand-yellow);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
 }
 
 .rating-card a:hover {
-  text-decoration-thickness: 3.5px !important;
+  color: #FFFFFF;
 }
 
-/* Guest notice below the card */
 .guest-notice {
-  color: var(--ink) !important;
+  color: var(--ink);
 }
 
 .guest-notice a {
-  color: var(--red) !important;
-  font-weight: 700 !important;
-  text-decoration: underline !important;
+  color: var(--brand-red-deep);
+  font-weight: 800;
+  text-decoration: underline;
 }
 
-/* ==========================================================================
-   5. TIME-CONTROL CARDS (ClockTile)
-   ========================================================================== */
+/* Time-Control Arcade Tiles */
 .clock-tile {
-  background-color: var(--yellow) !important;
-  color: var(--ink) !important;
-  border: 3px solid var(--ink) !important;
-  border-radius: 14px !important;
-  box-shadow: 4px 4px 0 var(--ink) !important;
-  transition: transform 150ms ease, box-shadow 150ms ease, background-color 150ms ease !important;
+  background-color: var(--surface);
+  color: var(--ink);
+  border: var(--border-ink);
+  border-radius: 14px;
+  box-shadow: 4px 4px 0 var(--ink);
+  transition: transform 120ms ease, box-shadow 120ms ease, background-color 140ms ease, color 140ms ease;
 }
 
 .clock-tile:hover:not(:disabled) {
-  transform: translate(-2px, -2px) !important;
-  box-shadow: 8px 8px 0 var(--ink) !important;
+  background-color: var(--brand-yellow);
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 var(--ink);
 }
 
 .clock-tile:active:not(:disabled) {
-  transform: translate(2px, 2px) !important;
-  box-shadow: 2px 2px 0 var(--ink) !important;
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 var(--ink);
 }
 
-/* Plunger on clock tile */
 .clock-tile .plunger {
-  border: 2px solid var(--ink) !important;
-  background: var(--yellow) !important;
+  border: 2px solid var(--ink);
+  background: var(--brand-yellow);
+  box-shadow: none;
 }
 
-/* Time control digits and base/inc */
 .clock-tile .digits {
-  color: var(--ink) !important;
-  font-family: var(--font-bangers) !important;
-  letter-spacing: 0.04em !important;
+  color: inherit;
 }
 
-.clock-tile span {
-  color: var(--ink) !important;
-}
-
-/* Waiting / Player count label */
-.clock-tile .text-accent-300,
-.clock-tile [aria-hidden] {
-  color: var(--ink) !important;
-  font-weight: 800 !important;
-}
-
-/* Searching clock tile state */
 .clock-tile[aria-pressed="true"] {
-  background-color: var(--yellow) !important;
-  border: 3px solid var(--ink) !important;
-  box-shadow: 6px 6px 0 var(--ink) !important;
-  outline: 3px solid var(--pink) !important;
-  outline-offset: 2px !important;
+  background-color: var(--brand-red-deep);
+  color: #FFFFFF;
+  border: var(--border-thick);
+  box-shadow: 5px 5px 0 var(--ink);
+}
+
+.clock-tile[aria-pressed="true"] .plunger {
+  background: var(--brand-red);
 }
 
 /* ==========================================================================
-   6. COMIC BUTTONS
+   6. CHESSBOARD FRAME, CLOCKS & MOVE HISTORY
+   (Preserves square sizing, drag-and-drop coordinates, and board themes)
    ========================================================================== */
-button:not(.board-piece):not(.board-coords span):not(.move-cell),
-[type="button"]:not(.board-piece):not(.move-cell),
-[type="submit"]:not(.board-piece):not(.move-cell) {
-  font-family: var(--font-bangers) !important;
-  letter-spacing: 0.06em !important;
-  text-transform: uppercase;
-  background-color: var(--yellow) !important;
-  color: var(--ink) !important;
-  border: 3px solid var(--ink) !important;
-  border-radius: 10px !important;
-  box-shadow: 4px 4px 0 var(--ink) !important;
-  transition: transform 100ms ease, box-shadow 100ms ease, background-color 150ms ease, color 150ms ease !important;
+.board-frame {
+  border: var(--border-thick);
+  box-shadow: var(--shadow-lg);
 }
 
-/* Hover state: turns pink with crisp white text */
-button:not(.board-piece):not(.board-coords span):not(.move-cell):not(:disabled):hover,
-[type="button"]:not(.board-piece):not(.move-cell):not(:disabled):hover,
-[type="submit"]:not(.board-piece):not(.move-cell):not(:disabled):hover {
-  background-color: var(--pink) !important;
-  color: #FFFFFF !important;
+.board-frame[data-frame="ink"] {
+  --coord: var(--brand-yellow);
+  background: linear-gradient(160deg, #222226 0%, #171717 100%);
 }
 
-/* Active press-in state: translates into the shadow */
-button:not(.board-piece):not(.board-coords span):not(.move-cell):not(:disabled):active,
-[type="button"]:not(.board-piece):not(.move-cell):not(:disabled):active,
-[type="submit"]:not(.board-piece):not(.move-cell):not(:disabled):active {
-  transform: translate(4px, 4px) !important;
-  box-shadow: 0 0 0 var(--ink) !important;
+/* In-game chess clock plunger styled for comic arcade contrast */
+.plunger {
+  border: 2px solid var(--ink);
+  background: var(--cream-deep);
+  box-shadow: none;
 }
 
-/* Disabled button state */
-button:disabled,
-[type="button"]:disabled,
-[type="submit"]:disabled {
-  opacity: 0.45 !important;
-  cursor: not-allowed !important;
-  box-shadow: 2px 2px 0 var(--ink) !important;
-  transform: none !important;
+.plunger.on {
+  background: var(--brand-red);
 }
 
-/* MoveList move cells: keep inactive moves clean so the active ply stands out clearly */
+/* MoveList cells: crisp readable notation, unmistakably highlighted active ply */
 button.move-cell[data-current="false"] {
-  font-family: var(--font-comic) !important;
-  letter-spacing: normal !important;
-  text-transform: none !important;
-  background-color: transparent !important;
-  color: var(--ink) !important;
-  border: 2px solid transparent !important;
-  border-radius: 8px !important;
-  box-shadow: none !important;
+  font-family: var(--font-ui);
+  font-weight: 600;
+  background-color: transparent;
+  color: var(--ink);
+  border: 2px solid transparent;
+  border-radius: 8px;
 }
 
 button.move-cell[data-current="false"]:hover {
-  background-color: rgba(27, 27, 30, 0.08) !important;
-  color: var(--ink) !important;
+  background-color: var(--cream);
+  color: var(--ink);
 }
 
 button.move-cell[data-current="true"] {
-  font-family: var(--font-comic) !important;
-  font-weight: 800 !important;
-  letter-spacing: normal !important;
-  text-transform: none !important;
-  background-color: var(--yellow) !important;
-  color: var(--ink) !important;
-  border: 2px solid var(--ink) !important;
-  border-radius: 8px !important;
-  box-shadow: 2px 2px 0 var(--ink) !important;
+  font-family: var(--font-ui);
+  font-weight: 800;
+  background-color: var(--brand-yellow);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  box-shadow: var(--shadow-xs);
 }
 
-/* Active move badge in Analysis header */
+/* Active move indicator badge in Analysis header */
 [data-testid="active-move-indicator"] {
-  background-color: var(--yellow) !important;
-  color: var(--ink) !important;
-  border: 2px solid var(--ink) !important;
+  background-color: var(--brand-yellow);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: var(--shadow-xs);
 }
 
-/* Accessibility: Respect user's motion preferences */
+/* ==========================================================================
+   7. MODALS, INPUTS, TOASTS & ACCESSIBILITY
+   ========================================================================== */
+.arcade-modal {
+  background-color: var(--surface);
+  color: var(--ink);
+  border: var(--border-thick);
+  box-shadow: var(--shadow-lg);
+}
+
+.arcade-input {
+  background-color: var(--surface);
+  color: var(--ink);
+  border: var(--border-ink);
+  box-shadow: inset 0 2px 0 rgba(23, 23, 23, 0.06);
+  font-family: var(--font-ui);
+}
+
+.arcade-input::placeholder {
+  color: var(--muted-soft);
+}
+
+.arcade-input:focus {
+  outline: none;
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px var(--brand-yellow), 3px 3px 0 var(--ink);
+}
+
+/* Error banners on light surfaces */
+.arcade-alert-error {
+  background-color: #FFF0F0;
+  color: var(--brand-red-deep);
+  border: 2px solid var(--brand-red-deep);
+}
+
+/* Respect user's reduced-motion preference */
 @media (prefers-reduced-motion: reduce) {
-  button:not(.board-piece):not(.board-coords span):not(:disabled):active,
-  [type="button"]:not(.board-piece):not(:disabled):active,
-  [type="submit"]:not(.board-piece):not(:disabled):active {
-    transform: none !important;
-  }
-  header nav a:hover {
-    animation: none !important;
-  }
+  .arcade-btn:hover:not(:disabled),
+  .arcade-btn:active:not(:disabled),
+  .arcade-chip:hover:not(:disabled),
+  .clock-tile:hover:not(:disabled),
+  .clock-tile:active:not(:disabled),
+  .arcade-nav-icon:hover,
+  .arcade-nav-cta:hover,
   header a.brand-logo:hover,
   footer a.brand-logo:hover {
-    transform: none !important;
+    transform: none;
   }
 }

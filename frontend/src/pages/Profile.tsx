@@ -33,35 +33,35 @@ export default function Profile() {
 
   return (
     <div className="mx-auto max-w-[1000px] px-5 py-12 sm:px-8">
-      <header className="flex flex-wrap items-end justify-between gap-8">
+      <div className="flex flex-wrap items-end justify-between gap-8">
         <div className="flex items-center gap-5">
           <Avatar name={user.username} size={72} online={online} />
           <div className="min-w-0">
-            <h1 className="display truncate text-[clamp(3rem,7vw,4.75rem)]">{user.username}</h1>
+            <h1 className="display brand-headline truncate text-[clamp(3rem,7vw,4.75rem)]">{user.username}</h1>
             <p className="mt-2 text-[15px] text-ink-400">
-              {online ? <span className="text-win">Online now</span> : 'Offline'}
+              {online ? <span className="font-bold text-win">Online now</span> : 'Offline'}
               <span className="mx-2 text-ink-600" aria-hidden>/</span>
               {user.isGuest ? 'Guest account' : `Member since ${new Date(user.createdAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}`}
             </p>
           </div>
         </div>
         <div className="text-right">
-          <div className="digits text-[clamp(4rem,9vw,6.5rem)] leading-[0.85]">{formatRating(user.rating, user.games)}</div>
-          <div className="mt-2 text-[13px] text-ink-500">
+          <div className="digits text-[clamp(4rem,9vw,6rem)] leading-[0.85] text-[#C41219]">{formatRating(user.rating, user.games)}</div>
+          <div className="mt-2 text-[13px] font-semibold text-ink-400">
             {user.games === 0 ? 'No rated games' : user.games < 20 ? `Provisional (${user.games} games), peak ${peak}` : `Rating, peak ${peak}`}
           </div>
         </div>
-      </header>
+      </div>
 
-      <dl className="mt-12 grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-white/[0.06] sm:grid-cols-4">
+      <dl className="arcade-card mt-12 grid grid-cols-2 divide-x divide-y divide-[#171717]/15 overflow-hidden rounded-2xl sm:grid-cols-4 sm:divide-y-0">
         {[
           ['Games', user.games, 'text-ink-100'],
           ['Won', user.wins, 'text-win'],
           ['Drawn', user.draws, 'text-draw'],
           ['Lost', user.losses, 'text-loss'],
         ].map(([label, value, cls]) => (
-          <div key={label} className="bg-ink-900 px-5 py-4">
-            <dt className="text-[13px] text-ink-500">{label}</dt>
+          <div key={label} className="bg-white px-5 py-4">
+            <dt className="text-[12px] font-extrabold uppercase tracking-wider text-ink-400">{label}</dt>
             <dd className={`digits mt-1 text-[2.25rem] leading-none ${cls}`}>{value}</dd>
           </div>
         ))}
@@ -69,13 +69,13 @@ export default function Profile() {
 
       {history.length > 1 && <RatingChart values={history} />}
 
-      <h2 className="mb-2 mt-14 flex items-center gap-2 text-xl font-semibold">Recent games</h2>
+      <h2 className="display mb-3 mt-14 flex items-center gap-2 text-3xl">Recent games</h2>
       {games.length === 0 ? (
         <EmptyState icon={<History className="size-7" />} title="No rated games yet">
           Finished rated games appear here, with a link to replay and analyse each one.
         </EmptyState>
       ) : (
-        <ul>
+        <ul className="arcade-card rounded-2xl px-6 py-2">
           {games.map((g) => (
             <GameRow key={g.id} game={g} userId={user.id} />
           ))}

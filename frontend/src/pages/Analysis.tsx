@@ -207,7 +207,7 @@ function Analysis({ moves: original, white, black, title, subtitle, result, pgn,
         color={c}
         captured={c === 'white' ? mat.byWhite : mat.byBlack}
         advantage={c === 'white' ? mat.balance : -mat.balance}
-        right={clock !== undefined ? <span className="tabular rounded-lg bg-ink-800 px-3 py-1.5 digits text-lg text-ink-300">{formatClock(clock)}</span> : undefined}
+        right={clock !== undefined ? <span className="tabular digits rounded-lg border-2 border-[#171717] bg-white px-3 py-1 text-lg text-[#171717] shadow-[2px_2px_0_#171717]">{formatClock(clock)}</span> : undefined}
       />
     )
   }
@@ -255,7 +255,7 @@ function Analysis({ moves: original, white, black, title, subtitle, result, pgn,
               role="switch"
               aria-checked={engineOn}
               onClick={() => setEngineOn((o) => !o)}
-              className={`flex items-center gap-2 rounded-lg px-2 py-1 text-xs font-semibold transition ${engineOn ? 'bg-win/15 text-win' : 'bg-ink-800 text-ink-400'}`}
+              className="arcade-chip flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs"
             >
               <Cpu className="size-3.5" /> {engineOn ? 'Stockfish' : 'Engine off'}
             </button>

@@ -39,15 +39,15 @@ export default function Watch() {
           <Link to="/" className="font-semibold text-ink-100 underline underline-offset-4">Start a game</Link> and it will appear here for others to watch.
         </EmptyState>
       )}
-      <div className="grid gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {games?.map((g) => (
-          <Link key={g.id} to={`/play/${g.id}`} className="group block">
+          <Link key={g.id} to={`/play/${g.id}`} className="arcade-card group block rounded-2xl p-4 transition-transform duration-150 hover:-translate-y-1">
             <Row name={g.black.username} rating={g.black.rating} />
-            <div className="pointer-events-none my-3 transition-transform duration-200 group-hover:-translate-y-1">
+            <div className="pointer-events-none my-3">
               <Board fen={g.fen} orientation="white" movable={null} />
             </div>
             <Row name={g.white.username} rating={g.white.rating} />
-            <div className="mt-3 flex items-center justify-between text-[13px] text-ink-500">
+            <div className="mt-3 flex items-center justify-between text-[13px] font-semibold text-ink-400">
               <span>
                 {tcCategory(g.tc)} {g.tc.replace('+', ' + ')}, move {Math.max(1, Math.ceil(g.ply / 2))}
               </span>

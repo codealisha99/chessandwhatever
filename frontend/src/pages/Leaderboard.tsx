@@ -28,8 +28,8 @@ export default function Leaderboard() {
         </EmptyState>
       )}
       {rows && rows.length > 0 && (
-        <ol>
-          <li className="grid grid-cols-[3.5rem_1fr_5rem] gap-4 border-b border-white/[0.07] pb-3 text-[13px] text-ink-500 sm:grid-cols-[3.5rem_1fr_6rem_6rem_5rem]">
+        <ol className="arcade-card overflow-hidden rounded-2xl">
+          <li className="grid grid-cols-[2.75rem_1fr_4.25rem] gap-2.5 border-b-2 border-[#171717] bg-[#FFD522] px-3 py-3 text-[12px] font-extrabold uppercase tracking-wider text-[#171717] sm:grid-cols-[3.5rem_1fr_6rem_6rem_5rem] sm:gap-4 sm:px-5">
             <span>Rank</span>
             <span>Player</span>
             <span className="hidden text-right sm:block">Games</span>
@@ -42,19 +42,27 @@ export default function Leaderboard() {
               <li key={u.id}>
                 <Link
                   to={`/u/${u.username}`}
-                  className={`grid grid-cols-[3.5rem_1fr_5rem] items-center gap-4 border-b border-white/[0.05] transition-colors hover:bg-white/[0.03] sm:grid-cols-[3.5rem_1fr_6rem_6rem_5rem] ${top ? 'py-5' : 'py-3'} ${u.id === me?.id ? 'bg-chalk-400/[0.06]' : ''}`}
+                  className={`grid grid-cols-[2.75rem_1fr_4.25rem] items-center gap-2.5 border-b border-[#171717]/12 px-3 transition-colors hover:bg-[#FFF4D6] sm:grid-cols-[3.5rem_1fr_6rem_6rem_5rem] sm:gap-4 sm:px-5 ${top ? 'py-4' : 'py-3'} ${u.id === me?.id ? 'bg-[#FFD522]/25' : ''}`}
                 >
-                  <span className={`digits ${top ? 'text-[2.4rem] text-ink-100' : 'text-[1.3rem] text-ink-500'}`}>{i + 1}</span>
+                  <span
+                    className={`digits inline-flex w-9 items-center justify-center ${
+                      top
+                        ? 'h-9 rounded-lg border-2 border-[#171717] bg-[#E71920] text-[1.25rem] text-white shadow-[2px_2px_0_#171717]'
+                        : 'text-[1.15rem] text-ink-500'
+                    }`}
+                  >
+                    {i + 1}
+                  </span>
                   <span className="flex min-w-0 items-center gap-3">
                     <Avatar name={u.username} size={top ? 40 : 30} />
-                    <span className={`truncate font-semibold ${top ? 'text-[17px]' : 'text-[15px]'}`}>
+                    <span className={`truncate font-bold ${top ? 'text-[17px]' : 'text-[15px]'}`}>
                       {u.username}
-                      {u.id === me?.id && <span className="ml-2 text-[13px] font-normal text-ink-400">you</span>}
+                      {u.id === me?.id && <span className="ml-2 rounded-full border border-[#171717] bg-[#FFD522] px-2 py-0.5 text-[11px] font-extrabold uppercase">you</span>}
                     </span>
                   </span>
-                  <span className="digits hidden text-right text-[17px] text-ink-400 sm:block">{u.games}</span>
-                  <span className="digits hidden text-right text-[17px] text-ink-400 sm:block">{score(u)}%</span>
-                  <span className={`digits text-right ${top ? 'text-[2rem]' : 'text-[1.3rem]'}`}>{u.rating}</span>
+                  <span className="digits hidden text-right text-[16px] text-ink-400 sm:block">{u.games}</span>
+                  <span className="digits hidden text-right text-[16px] text-ink-400 sm:block">{score(u)}%</span>
+                  <span className={`digits text-right ${top ? 'text-[1.7rem] text-[#C41219]' : 'text-[1.25rem]'}`}>{u.rating}</span>
                 </Link>
               </li>
             )
