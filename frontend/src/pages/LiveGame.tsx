@@ -130,10 +130,10 @@ function GameScreen({ game }: { game: LiveGameState }) {
   }, [cursor, lastIdx])
 
   useEffect(() => {
-    const base = 'Gambit'
+    const base = 'Chess and Whatever'
     document.title = active && you && turn === you ? `Your move – ${base}` : `${game.white.username} v ${game.black.username} – ${base}`
     return () => {
-      document.title = 'Gambit — Play chess online'
+      document.title = 'Chess and Whatever — Play chess online'
     }
   }, [active, you, turn, game.white.username, game.black.username])
 
@@ -391,7 +391,7 @@ function ResultActions({ game, onShow }: { game: LiveGameState; onShow: () => vo
 function ResultDialog({ game, onAnalyse }: { game: LiveGameState; onAnalyse: () => void }) {
   const result = game.result!
   const navigate = useNavigate()
-  const { send } = useOnline()
+  const { send, notify } = useOnline()
   const rm = useRematch(game)
   const you = game.you
   const won = you && result.winner === you
@@ -438,7 +438,15 @@ function ResultDialog({ game, onAnalyse }: { game: LiveGameState; onAnalyse: () 
           </Button>
         </div>
         {game.pgn && !aborted && (
-          <Button variant="ghost" size="sm" onClick={() => downloadPgn(game.pgn!, `${game.white.username}_vs_${game.black.username}`)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              const res = downloadPgn(game.pgn!, `${game.white.username}_vs_${game.black.username}`)
+              if (res.ok) notify(`Downloaded ${res.filename}`)
+              else notify(`Could not download PGN: ${res.error}`, 'error')
+            }}
+          >
             <Download className="size-4" /> Download PGN
           </Button>
         )}

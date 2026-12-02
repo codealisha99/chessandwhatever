@@ -14,10 +14,21 @@ const NAV = [
   { to: '/leaderboard', label: 'Rankings' },
 ]
 
-export function Logo({ className = '' }: { className?: string }) {
+export function Logo({ className = '', imgClassName = 'h-10 sm:h-11 md:h-12' }: { className?: string; imgClassName?: string }) {
   return (
-    <Link to="/" className={`wordmark text-[1.45rem] leading-none text-ink-100 transition-colors hover:text-chalk-200 ${className}`} aria-label="Gambit home">
-      Gambit
+    <Link
+      to="/"
+      className={`brand-logo inline-flex shrink-0 items-center transition-transform duration-150 hover:scale-[1.03] ${className}`}
+      aria-label="Chess and Whatever home"
+    >
+      <img
+        src="/chess-and-whatever-logo-transparent.png"
+        alt="Chess and Whatever"
+        width={796}
+        height={480}
+        decoding="async"
+        className={`block w-auto object-contain select-none ${imgClassName}`}
+      />
     </Link>
   )
 }
@@ -52,10 +63,10 @@ export function Layout() {
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-ink-900/80 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-[1320px] items-center justify-between gap-6 px-5 sm:px-8">
-          <div className="flex items-center gap-10">
+        <div className="mx-auto flex h-16 max-w-[1320px] items-center justify-between gap-4 px-5 sm:px-8 lg:gap-6">
+          <div className="flex items-center gap-5 lg:gap-10">
             <Logo />
-            <nav aria-label="Main" className="hidden items-center gap-7 md:flex">{navLinks()}</nav>
+            <nav aria-label="Main" className="hidden items-center gap-5 md:flex lg:gap-7">{navLinks()}</nav>
           </div>
           <div className="flex items-center gap-1.5">
             {user && <ConnectionDot status={status} />}
@@ -84,10 +95,10 @@ export function Layout() {
               </>
             ) : (
               <div className="hidden items-center gap-1 sm:flex">
-                <Link to="/login" className="rounded-lg px-3 py-2 text-sm font-medium text-ink-300 hover:text-ink-100">
+                <Link to="/login" className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium text-ink-300 hover:text-ink-100">
                   Sign in
                 </Link>
-                <Link to="/signup" className="rounded-[10px] bg-chalk-400 px-4 py-2 text-sm font-semibold text-ink-950 transition-colors hover:bg-chalk-200">
+                <Link to="/signup" className="whitespace-nowrap rounded-[10px] bg-chalk-400 px-4 py-2 text-sm font-semibold text-ink-950 transition-colors hover:bg-chalk-200">
                   Create account
                 </Link>
               </div>
@@ -129,7 +140,7 @@ export function Layout() {
       <footer className="mt-16 border-t border-white/[0.06]">
         <div className="mx-auto flex w-full max-w-[1320px] flex-wrap items-end justify-between gap-6 px-5 py-10 sm:px-8">
           <div>
-            <Logo className="text-[1.15rem] text-ink-300" />
+            <Logo imgClassName="h-9 sm:h-10" />
             <p className="annot mt-2 text-[15px] text-ink-500">Free to play, no ads. Every move checked by the server.</p>
           </div>
           <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2 text-[13px] text-ink-400">

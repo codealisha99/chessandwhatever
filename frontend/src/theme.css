@@ -122,21 +122,24 @@ header.sticky {
   backdrop-filter: none !important;
 }
 
-/* GAMBIT Logo in Bangers yellow, tilted -2deg */
-header .wordmark,
-header a[aria-label="Gambit home"] {
-  font-family: var(--font-bangers) !important;
-  color: var(--yellow) !important;
-  display: inline-block !important;
-  transform: rotate(-2deg) !important;
-  font-size: 1.85rem !important;
-  letter-spacing: 0.08em !important;
-  text-shadow: 2px 2px 0 #000 !important;
+/* Chess and Whatever Brand Logo (preserves original transparent PNG artwork) */
+header a.brand-logo,
+footer a.brand-logo {
+  display: inline-flex !important;
+  align-items: center !important;
+  line-height: 0 !important;
   transition: transform 150ms ease !important;
 }
 
-header a[aria-label="Gambit home"]:hover {
-  transform: rotate(0deg) scale(1.05) !important;
+header a.brand-logo:hover,
+footer a.brand-logo:hover {
+  transform: scale(1.04) !important;
+}
+
+a.brand-logo img {
+  display: block !important;
+  width: auto !important;
+  object-fit: contain !important;
 }
 
 /* Navigation Links */
@@ -400,9 +403,9 @@ header .md\:hidden a {
 /* ==========================================================================
    6. COMIC BUTTONS
    ========================================================================== */
-button:not(.board-piece):not(.board-coords span),
-[type="button"]:not(.board-piece),
-[type="submit"]:not(.board-piece) {
+button:not(.board-piece):not(.board-coords span):not(.move-cell),
+[type="button"]:not(.board-piece):not(.move-cell),
+[type="submit"]:not(.board-piece):not(.move-cell) {
   font-family: var(--font-bangers) !important;
   letter-spacing: 0.06em !important;
   text-transform: uppercase;
@@ -415,17 +418,17 @@ button:not(.board-piece):not(.board-coords span),
 }
 
 /* Hover state: turns pink with crisp white text */
-button:not(.board-piece):not(.board-coords span):not(:disabled):hover,
-[type="button"]:not(.board-piece):not(:disabled):hover,
-[type="submit"]:not(.board-piece):not(:disabled):hover {
+button:not(.board-piece):not(.board-coords span):not(.move-cell):not(:disabled):hover,
+[type="button"]:not(.board-piece):not(.move-cell):not(:disabled):hover,
+[type="submit"]:not(.board-piece):not(.move-cell):not(:disabled):hover {
   background-color: var(--pink) !important;
   color: #FFFFFF !important;
 }
 
 /* Active press-in state: translates into the shadow */
-button:not(.board-piece):not(.board-coords span):not(:disabled):active,
-[type="button"]:not(.board-piece):not(:disabled):active,
-[type="submit"]:not(.board-piece):not(:disabled):active {
+button:not(.board-piece):not(.board-coords span):not(.move-cell):not(:disabled):active,
+[type="button"]:not(.board-piece):not(.move-cell):not(:disabled):active,
+[type="submit"]:not(.board-piece):not(.move-cell):not(:disabled):active {
   transform: translate(4px, 4px) !important;
   box-shadow: 0 0 0 var(--ink) !important;
 }
@@ -440,6 +443,42 @@ button:disabled,
   transform: none !important;
 }
 
+/* MoveList move cells: keep inactive moves clean so the active ply stands out clearly */
+button.move-cell[data-current="false"] {
+  font-family: var(--font-comic) !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+  background-color: transparent !important;
+  color: var(--ink) !important;
+  border: 2px solid transparent !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+
+button.move-cell[data-current="false"]:hover {
+  background-color: rgba(27, 27, 30, 0.08) !important;
+  color: var(--ink) !important;
+}
+
+button.move-cell[data-current="true"] {
+  font-family: var(--font-comic) !important;
+  font-weight: 800 !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+  background-color: var(--yellow) !important;
+  color: var(--ink) !important;
+  border: 2px solid var(--ink) !important;
+  border-radius: 8px !important;
+  box-shadow: 2px 2px 0 var(--ink) !important;
+}
+
+/* Active move badge in Analysis header */
+[data-testid="active-move-indicator"] {
+  background-color: var(--yellow) !important;
+  color: var(--ink) !important;
+  border: 2px solid var(--ink) !important;
+}
+
 /* Accessibility: Respect user's motion preferences */
 @media (prefers-reduced-motion: reduce) {
   button:not(.board-piece):not(.board-coords span):not(:disabled):active,
@@ -449,5 +488,9 @@ button:disabled,
   }
   header nav a:hover {
     animation: none !important;
+  }
+  header a.brand-logo:hover,
+  footer a.brand-logo:hover {
+    transform: none !important;
   }
 }

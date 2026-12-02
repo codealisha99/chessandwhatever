@@ -41,6 +41,8 @@ export class Engine {
   private worker: Worker
   private ready: Promise<void>
   private current: Search | null = null
+  /** monotonically increasing id so stale queued searches skip immediately */
+  private searchGen = 0
   /** chain so a new search only starts after the previous one has reported bestmove */
   private queue: Promise<unknown> = Promise.resolve()
   private onReady: (() => void) | null = null
@@ -86,14 +88,17 @@ export class Engine {
   }
 
   private search(fen: string, go: string, setup: string[], onInfo?: (l: EngineLine) => void): Promise<string | null> {
+    const gen = ++this.searchGen
     this.stop()
     const run = this.queue.then(async () => {
       await this.ready
+      if (gen !== this.searchGen) return null
       await new Promise<void>((r) => {
         // wait until any in-flight search has drained
         const wait = () => (this.current ? setTimeout(wait, 10) : r())
         wait()
       })
+      if (gen !== this.searchGen) return null
       return new Promise<string | null>((resolve) => {
         this.current = { resolve, onInfo, whiteToMove: fen.split(' ')[1] !== 'b' }
         for (const cmd of setup) this.worker.postMessage(cmd)

@@ -49,7 +49,7 @@ export default function ResetPassword() {
       <div className="w-full max-w-sm">
         <div className="mb-8">
           <h1 className="display text-6xl">New password</h1>
-          <p className="mt-3 text-[15px] text-ink-400">Choose a strong password for your Gambit account.</p>
+          <p className="mt-3 text-[15px] text-ink-400">Choose a strong password for your Chess and Whatever account.</p>
         </div>
 
         <Card className="p-6">

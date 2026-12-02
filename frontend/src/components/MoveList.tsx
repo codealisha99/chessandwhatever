@@ -43,8 +43,9 @@ export function MoveList({ sans, cursor, onJump, footer }: Props) {
       <button
         type="button"
         data-current={ply === cursor}
+        aria-current={ply === cursor ? 'step' : undefined}
         onClick={() => onJump(ply)}
-        className={`rounded-md px-2.5 py-1.5 text-left text-[15px] font-medium transition-colors ${
+        className={`move-cell rounded-md px-2.5 py-1.5 text-left text-[15px] font-medium transition-colors ${
           ply === cursor ? 'bg-chalk-400 text-ink-950' : 'text-ink-200 hover:bg-white/5'
         }`}
       >

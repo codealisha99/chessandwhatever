@@ -113,7 +113,7 @@ export default function Auth({ mode }: { mode: 'login' | 'signup' }) {
           </Button>
         </Card>
         <p className="mt-6 text-sm text-ink-400">
-          {isSignup ? 'Already have an account?' : 'New to Gambit?'}{' '}
+          {isSignup ? 'Already have an account?' : 'New to Chess and Whatever?'}{' '}
           <Link to={`${isSignup ? '/login' : '/signup'}${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`} className="font-semibold text-ink-100 underline underline-offset-4">
             {isSignup ? 'Sign in' : 'Create an account'}
           </Link>

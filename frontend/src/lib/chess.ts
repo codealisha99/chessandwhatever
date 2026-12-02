@@ -106,11 +106,26 @@ export const resultScore = (r: GameResult) =>
 export const colorLetter = (c: Color) => (c === 'white' ? 'w' : 'b')
 export const opposite = (c: Color): Color => (c === 'white' ? 'black' : 'white')
 
-export function downloadPgn(pgn: string, name: string) {
-  const url = URL.createObjectURL(new Blob([pgn], { type: 'application/x-chess-pgn' }))
-  const a = Object.assign(document.createElement('a'), { href: url, download: `${name}.pgn` })
-  a.click()
-  URL.revokeObjectURL(url)
+export function downloadPgn(pgn: string, name: string): { ok: true; filename: string } | { ok: false; error: string } {
+  try {
+    if (!pgn.trim()) return { ok: false, error: 'Nothing to download' }
+    const safeBase = name
+      .trim()
+      .replace(/[\\/:*?"<>|,\s]+/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^_|_$/g, '') || 'game'
+    const filename = safeBase.endsWith('.pgn') ? safeBase : `${safeBase}.pgn`
+    const url = URL.createObjectURL(new Blob([pgn], { type: 'application/x-chess-pgn;charset=utf-8' }))
+    const a = Object.assign(document.createElement('a'), { href: url, download: filename })
+    a.style.display = 'none'
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    return { ok: true, filename }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Download failed' }
+  }
 }
 
 /** Rating after each game, oldest first (games arrive newest first). */

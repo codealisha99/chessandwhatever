@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js'
 import { Copy, Cpu, Download, FlipVertical2, Pause, Play, RotateCcw } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { Board, type BoardMove } from '../components/Board'
 import { EvalBar } from '../components/EvalBar'
@@ -9,8 +9,10 @@ import { PlayerStrip } from '../components/PlayerStrip'
 import { Button, Card, EmptyState, Spinner } from '../components/ui'
 import { useOnline } from '../context/OnlineContext'
 import { api } from '../lib/api'
-import { downloadPgn, formatClock, material, opposite, replay, START_FEN, uciToMove } from '../lib/chess'
+import { formatClock, material, opposite, replay, uciToMove } from '../lib/chess'
 import { Engine, formatEval, type EngineLine } from '../lib/engine'
+import { buildPgnExport, copyToClipboard, triggerPgnDownload } from '../lib/export'
+import { createPlaybackState, derivePosition, hasDeviated, playbackReducer } from '../lib/playback'
 import { tcCategory } from '../lib/timeControls'
 import type { Color, GameRecord } from '../lib/types'
 
@@ -73,9 +75,11 @@ export function ArchivedGame() {
 
 /** /analysis — free analysis board, optionally seeded with a game via router state */
 export function FreeAnalysis() {
-  const state = useLocation().state as { moves?: BoardMove[]; white?: string; black?: string } | null
+  const location = useLocation()
+  const state = location.state as { moves?: BoardMove[]; white?: string; black?: string } | null
   return (
     <Analysis
+      key={location.key}
       moves={state?.moves ?? []}
       white={{ name: state?.white ?? 'White' }}
       black={{ name: state?.black ?? 'Black' }}
@@ -87,17 +91,16 @@ export function FreeAnalysis() {
 
 function Analysis({ moves: original, white, black, title, subtitle, result, pgn, clocks }: Props) {
   const { notify } = useOnline()
-  const [line, setLine] = useState<BoardMove[]>(original)
-  const [cursor, setCursor] = useState(original.length - 1)
+  const [playback, dispatch] = useReducer(playbackReducer, original, createPlaybackState)
+  const { line, playing } = playback
   const [flipped, setFlipped] = useState(false)
   const [engineOn, setEngineOn] = useState(true)
   const [evalLine, setEvalLine] = useState<EngineLine | null>(null)
-  const [autoplay, setAutoplay] = useState(false)
   const engineRef = useRef<Engine | null>(null)
 
   const plies = useMemo(() => replay(line), [line])
-  const fen = cursor >= 0 ? plies[cursor]?.fen ?? START_FEN : START_FEN
-  const deviated = line.length !== original.length || line.some((m, i) => m.from !== original[i]?.from || m.to !== original[i]?.to)
+  const { cursor, fen, lastMove, moveLabel } = useMemo(() => derivePosition(plies, playback.cursor), [plies, playback.cursor])
+  const deviated = useMemo(() => hasDeviated(line, original), [line, original])
   const bottom: Color = flipped ? 'black' : 'white'
   const mat = material(fen)
   const terminal = useMemo(() => new Chess(fen).isGameOver(), [fen])
@@ -137,23 +140,17 @@ function Analysis({ moves: original, white, black, title, subtitle, result, pgn,
   }, [fen, engineOn, terminal])
 
   useEffect(() => {
-    if (!autoplay) return
-    if (cursor >= plies.length - 1) return setAutoplay(false)
-    const t = setTimeout(() => setCursor((c) => c + 1), AUTOPLAY_MS)
+    if (!playing) return
+    if (cursor >= plies.length - 1) {
+      dispatch({ type: 'PAUSE' })
+      return
+    }
+    const t = setTimeout(() => dispatch({ type: 'TICK' }), AUTOPLAY_MS)
     return () => clearTimeout(t)
-  }, [autoplay, cursor, plies.length])
+  }, [playing, cursor, plies.length])
 
-  const onMove = useCallback(
-    (m: BoardMove) => {
-      setLine((l) => {
-        const next = l[cursor + 1]
-        if (next && next.from === m.from && next.to === m.to && next.promotion === m.promotion) return l
-        return [...l.slice(0, cursor + 1), m]
-      })
-      setCursor((c) => c + 1)
-    },
-    [cursor],
-  )
+  const jump = useCallback((ply: number) => dispatch({ type: 'JUMP', ply }), [])
+  const onMove = useCallback((m: BoardMove) => dispatch({ type: 'APPLY_MOVE', move: m }), [])
 
   const pvSan = useMemo(() => {
     if (!evalLine?.pv.length) return []
@@ -172,12 +169,26 @@ function Analysis({ moves: original, white, black, title, subtitle, result, pgn,
   const best = evalLine?.pv[0] ? [{ ...uciToMove(evalLine.pv[0]), color: 'rgb(127 191 106 / 0.8)' }] : []
 
   function exportPgn() {
-    if (pgn && !deviated) return downloadPgn(pgn, `${white.name}_vs_${black.name}`)
-    const c = new Chess()
-    c.setHeader('White', white.name)
-    c.setHeader('Black', black.name)
-    for (const m of line) c.move(m)
-    downloadPgn(c.pgn(), 'analysis')
+    try {
+      const { pgn: content, filename } = buildPgnExport({
+        line,
+        whiteName: white.name,
+        blackName: black.name,
+        originalPgn: pgn,
+        deviated,
+      })
+      const res = triggerPgnDownload(content, filename)
+      if (res.ok) notify(`Downloaded ${res.filename}`)
+      else notify(`Could not download PGN: ${res.error}`, 'error')
+    } catch {
+      notify('Could not export PGN', 'error')
+    }
+  }
+
+  async function copyFen() {
+    const res = await copyToClipboard(fen)
+    if (res.ok) notify('FEN copied')
+    else notify('Could not copy FEN', 'error')
   }
 
   const strip = (c: Color) => {
@@ -212,19 +223,30 @@ function Analysis({ moves: original, white, black, title, subtitle, result, pgn,
           <div className="flex gap-2.5">
             {engineOn && <EvalBar line={finalLine ?? evalLine} orientation={bottom} />}
             <div className="min-w-0 flex-1">
-              <Board fen={fen} orientation={bottom} movable="both" lastMove={cursor >= 0 ? plies[cursor] : null} arrows={engineOn ? best : []} onMove={onMove} />
+              <Board fen={fen} orientation={bottom} movable="both" lastMove={lastMove} arrows={engineOn ? best : []} onMove={onMove} />
             </div>
           </div>
           <div className="mt-3">{strip(bottom)}</div>
         </div>
 
         <Card className="flex max-h-[calc(100dvh-110px)] min-h-[440px] flex-col overflow-hidden lg:sticky lg:top-20">
-          <div className="border-b border-white/5 px-4 py-3">
-            <div className="text-sm font-semibold">{title}</div>
-            <div className="text-xs text-ink-400">
-              {subtitle}
-              {result && `. ${result}`}
+          <div className="flex items-start justify-between gap-2 border-b border-white/5 px-4 py-3">
+            <div className="min-w-0">
+              <div className="text-sm font-semibold">{title}</div>
+              <div className="text-xs text-ink-400">
+                {subtitle}
+                {result && `. ${result}`}
+              </div>
             </div>
+            {plies.length > 0 && (
+              <span
+                data-testid="active-move-indicator"
+                aria-live="polite"
+                className="digits shrink-0 rounded-md bg-ink-800 px-2 py-0.5 text-xs text-ink-200"
+              >
+                {moveLabel} ({cursor + 1}/{plies.length})
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-3 border-b border-white/5 px-4 py-2.5">
@@ -256,27 +278,30 @@ function Analysis({ moves: original, white, black, title, subtitle, result, pgn,
             )}
           </div>
 
-          <MoveList sans={plies.map((p) => p.san)} cursor={cursor} onJump={setCursor} />
+          <MoveList sans={plies.map((p) => p.san)} cursor={cursor} onJump={jump} />
 
           <div className="grid grid-cols-4 gap-1.5 border-t border-white/5 p-3">
-            <Button size="sm" onClick={() => (cursor >= plies.length - 1 && setCursor(-1), setAutoplay((a) => !a))} disabled={plies.length === 0} title="Autoplay">
-              {autoplay ? <Pause className="size-4" /> : <Play className="size-4" />}
-            </Button>
-            <Button size="sm" onClick={() => setFlipped((f) => !f)} title="Flip board">
-              <FlipVertical2 className="size-4" />
-            </Button>
             <Button
               size="sm"
-              title="Copy FEN"
-              onClick={() => navigator.clipboard.writeText(fen).then(() => notify('FEN copied'), () => notify('Could not copy', 'error'))}
+              onClick={() => dispatch({ type: 'TOGGLE_PLAY' })}
+              disabled={plies.length === 0}
+              title={playing ? 'Pause' : 'Autoplay'}
+              aria-label={playing ? 'Pause playback' : 'Play game'}
+              aria-pressed={playing}
             >
+              {playing ? <Pause className="size-4" /> : <Play className="size-4" />}
+            </Button>
+            <Button size="sm" onClick={() => setFlipped((f) => !f)} title="Flip board" aria-label="Flip board">
+              <FlipVertical2 className="size-4" />
+            </Button>
+            <Button size="sm" title="Copy FEN" aria-label="Copy FEN" onClick={() => void copyFen()}>
               <Copy className="size-4" />
             </Button>
-            <Button size="sm" onClick={exportPgn} disabled={line.length === 0} title="Download PGN">
+            <Button size="sm" onClick={exportPgn} disabled={line.length === 0} title="Download PGN" aria-label="Download PGN">
               <Download className="size-4" />
             </Button>
             {deviated && original.length > 0 && (
-              <Button size="sm" variant="ghost" className="col-span-4" onClick={() => (setLine(original), setCursor(original.length - 1))}>
+              <Button size="sm" variant="ghost" className="col-span-4" onClick={() => dispatch({ type: 'RESET_LINE', original })}>
                 <RotateCcw className="size-4" /> Back to game line
               </Button>
             )}
