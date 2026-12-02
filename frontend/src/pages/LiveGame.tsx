@@ -11,6 +11,7 @@ import { useAuth } from '../context/AuthContext'
 import { useOnline, type LiveGame as LiveGameState } from '../context/OnlineContext'
 import { useSettings } from '../context/SettingsContext'
 import { downloadPgn, material, opposite, replay, resultDetail, resultHeadline, resultScore, START_FEN } from '../lib/chess'
+import { scrollContainerToBottom } from '../lib/scroll'
 import { tcCategory } from '../lib/timeControls'
 import type { Color } from '../lib/types'
 
@@ -449,12 +450,12 @@ function ResultDialog({ game, onAnalyse }: { game: LiveGameState; onAnalyse: () 
 function Chat({ game }: { game: LiveGameState }) {
   const { send } = useOnline()
   const [text, setText] = useState('')
-  const endRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   const chat = Array.isArray(game.chat) ? game.chat : []
-  useEffect(() => endRef.current?.scrollIntoView({ block: 'end' }), [chat.length])
+  useEffect(() => scrollContainerToBottom(listRef.current), [chat.length])
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="scroll-thin min-h-[120px] flex-1 space-y-2 overflow-y-auto p-4 text-sm">
+      <div ref={listRef} className="scroll-thin min-h-[120px] flex-1 space-y-2 overflow-y-auto p-4 text-sm [overflow-anchor:none]">
         {chat.length === 0 && <div className="py-6 text-center text-ink-500">Say hi — be kind.</div>}
         {chat.map((l, i) => (
           <div key={i} className="break-words">
@@ -462,7 +463,6 @@ function Chat({ game }: { game: LiveGameState }) {
             <span className="text-ink-300">{l.text}</span>
           </div>
         ))}
-        <div ref={endRef} />
       </div>
       {game.you && (
         <form

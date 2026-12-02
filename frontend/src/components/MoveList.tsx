@@ -1,5 +1,6 @@
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useRef } from 'react'
+import { scrollChildIntoContainer } from '../lib/scroll'
 
 interface Props {
   sans: string[]
@@ -14,9 +15,10 @@ export function MoveList({ sans, cursor, onJump, footer }: Props) {
   const last = sans.length - 1
 
   useEffect(() => {
-    const el = listRef.current?.querySelector<HTMLElement>('[data-current="true"]')
-    el?.scrollIntoView({ block: 'nearest' })
-  }, [cursor, sans.length])
+    const container = listRef.current
+    const el = container?.querySelector<HTMLElement>('[data-current="true"]') ?? null
+    scrollChildIntoContainer(container, el)
+  }, [cursor])
 
   // keyboard navigation (ignored while typing in inputs)
   useEffect(() => {
@@ -61,7 +63,7 @@ export function MoveList({ sans, cursor, onJump, footer }: Props) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div ref={listRef} className="scroll-thin min-h-[120px] flex-1 overflow-y-auto px-3 py-2">
+      <div ref={listRef} className="scroll-thin min-h-[120px] flex-1 overflow-y-auto px-3 py-2 [overflow-anchor:none]">
         {sans.length === 0 ? (
           <div className="annot px-2 py-8 text-[16px] text-ink-400">White to play. The moves will be written down here.</div>
         ) : (
