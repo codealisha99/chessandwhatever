@@ -91,7 +91,7 @@ export default function Home() {
               <span className="size-2 rounded-full bg-[#E71920]" aria-hidden />
               Arcade Chess · Server-Timed · Free
             </div>
-            <h1 className="display brand-headline animate-rise text-[clamp(4.5rem,11vw,9.2rem)] leading-[0.88]">
+            <h1 className="display brand-headline animate-rise mx-auto w-full text-center text-[clamp(4.5rem,11vw,9.2rem)] leading-[0.88] lg:mx-0 lg:text-left">
               MAKE<br />YOUR<br />MOVE.
             </h1>
             <p className="mt-6 max-w-[36rem] text-[17px] leading-relaxed text-ink-300">
