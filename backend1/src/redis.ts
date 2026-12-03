@@ -111,7 +111,8 @@ export async function waitForRedis(): Promise<void> {
 }
 
 export async function closeRedis(): Promise<void> {
-  await Promise.allSettled([redis.quit(), sub.quit()]);
+  const stop = (r: Redis) => (r.status === "ready" ? r.quit() : Promise.resolve(r.disconnect()));
+  await Promise.allSettled([stop(redis), stop(sub)]);
 }
 
 // ---------- pub/sub bus with per-channel ref counting ----------
@@ -207,7 +208,7 @@ export const queue = {
   /** Atomically pairs with the oldest waiting player, or enqueues. Returns the opponent's id. */
   async match(uid: string, tc: string): Promise<string | null> {
     const opp = await redis.matchPop(K.queue(tc), uid);
-    if (opp) await redis.del(K.userQueue(opp));
+    if (opp) await redis.delIfEquals(K.userQueue(opp), tc);
     else await redis.set(K.userQueue(uid), tc, "PX", ACTIVE_GAME_TTL_MS);
     return opp;
   },
@@ -333,8 +334,13 @@ export const games = {
 
 export async function rateLimited(bucket: string, id: string, max: number, windowMs: number): Promise<boolean> {
   const key = K.rate(bucket, id);
-  const [[, count]] = ((await redis.multi().incr(key).pexpire(key, windowMs, "NX").exec()) ?? [[null, 0]]) as [[unknown, number]];
-  return Number(count) > max;
+  try {
+    const [[, count]] = ((await redis.multi().incr(key).pexpire(key, windowMs, "NX").exec()) ?? [[null, 0]]) as [[unknown, number]];
+    return Number(count) > max;
+  } catch (err) {
+    log.warn(`rateLimited(${bucket}) redis error, failing open`, { message: (err as Error).message });
+    return false;
+  }
 }
 
 // ---------- query cache with TTL & invalidation ----------

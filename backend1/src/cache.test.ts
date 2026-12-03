@@ -1,6 +1,8 @@
-import test from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { cache } from "./redis.ts";
+import { cache, closeRedis } from "./redis.ts";
+
+after(() => closeRedis());
 
 test("cache fallback handles errors gracefully without throwing", async () => {
   // When Redis is unreachable in local unit test environment, getLeaderboard/getStats catch and return null

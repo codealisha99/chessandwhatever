@@ -385,7 +385,8 @@ export class GameManager {
 
   private async enqueue(userId: string, tc: string): Promise<void> {
     if (await this.redirectIfPlaying(userId)) return;
-    await rooms.closeFor(userId);
+    // Leave any previous time-control queue before joining `tc` so a player can never be matched into a stale TC.
+    await Promise.all([queue.leave(userId), rooms.closeFor(userId)]);
     for (let tries = 0; tries < 20; tries++) {
       const opponent = await queue.match(userId, tc);
       if (!opponent) return this.pushLobby(userId);

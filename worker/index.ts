@@ -16,6 +16,9 @@ interface Env {
 const PORT = 8080;
 // 2 hours inactivity timeout before sleeping (live state is preserved in Redis while container is running)
 const INACTIVITY_TIMEOUT_MS = 2 * 60 * 60 * 1000;
+// Refresh inactivity timeout at most every 5 minutes instead of on every single request
+const TIMEOUT_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+const VERCEL_PREVIEW_ORIGIN = /^https:\/\/gambit-[a-z0-9-]+\.vercel\.app$/;
 
 function getAllowedOrigin(request: Request, env: Env): string | null {
   const origin = request.headers.get("origin");
@@ -24,14 +27,17 @@ function getAllowedOrigin(request: Request, env: Env): string | null {
     .split(",")
     .map((o) => o.trim())
     .filter(Boolean);
-  if (configured.includes(origin) || configured.includes("*")) {
+  if (configured.includes(origin) || configured.includes("*") || VERCEL_PREVIEW_ORIGIN.test(origin)) {
     return origin;
   }
   return null;
 }
 
 function handleCorsPreflight(request: Request, env: Env): Response {
-  const allowedOrigin = getAllowedOrigin(request, env) ?? "*";
+  const allowedOrigin = getAllowedOrigin(request, env);
+  if (!allowedOrigin) {
+    return new Response(null, { status: 403, headers: { Vary: "Origin" } });
+  }
   return new Response(null, {
     status: 204,
     headers: {
@@ -60,6 +66,9 @@ function addCorsHeaders(response: Response, request: Request, env: Env): Respons
 export class GameServer extends DurableObject<Env> {
   private starting: Promise<void> | undefined;
   private monitoring: Promise<void> | undefined;
+  private ready = false;
+  private imageChecked = false;
+  private lastTimeoutRefresh = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -69,17 +78,32 @@ export class GameServer extends DurableObject<Env> {
       void ctx.blockConcurrencyWhile(() =>
         container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS),
       );
+      this.lastTimeoutRefresh = Date.now();
       this.observeExit();
     }
   }
 
-  async fetch(request: Request): Promise<Response> {
+  private async ensureReady(): Promise<void> {
+    const container = this.ctx.container!;
+    if (this.ready && container.running) {
+      const now = Date.now();
+      if (now - this.lastTimeoutRefresh > TIMEOUT_REFRESH_INTERVAL_MS) {
+        this.lastTimeoutRefresh = now;
+        this.ctx.waitUntil(
+          container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS).catch(() => undefined),
+        );
+      }
+      return;
+    }
+
     // Share startup across concurrent requests, including after a failed attempt.
     this.starting ??= this.startAndWaitForPort().finally(() => {
       this.starting = undefined;
     });
     await this.starting;
+  }
 
+  private buildForwardedRequest(request: Request, bodyBuffer?: ArrayBuffer): Request {
     const url = new URL(request.url);
     url.protocol = "http:";
     url.host = "container";
@@ -88,26 +112,46 @@ export class GameServer extends DurableObject<Env> {
     // Overwrite (never append) so clients can't spoof the IP the auth rate limiter sees.
     headers.set("x-forwarded-for", request.headers.get("cf-connecting-ip") ?? "unknown");
 
-    const hasBody = request.method !== "GET" && request.method !== "HEAD" && request.body !== null;
-    const forwarded = new Request(url, {
+    const hasBody = request.method !== "GET" && request.method !== "HEAD" && (bodyBuffer !== undefined || request.body !== null);
+    return new Request(url, {
       method: request.method,
       headers,
-      body: hasBody ? request.body : undefined,
+      body: hasBody ? (bodyBuffer ?? request.body) : undefined,
       redirect: "manual",
-      ...(hasBody ? { duplex: "half" as const } : {}),
+      ...(hasBody && bodyBuffer === undefined ? { duplex: "half" as const } : {}),
     });
+  }
 
-    return this.ctx.container!.getTcpPort(PORT).fetch(forwarded);
+  async fetch(request: Request): Promise<Response> {
+    await this.ensureReady();
+
+    const isWs = request.headers.get("upgrade")?.toLowerCase() === "websocket";
+    const hasBody = !isWs && request.method !== "GET" && request.method !== "HEAD" && request.body !== null;
+    // Buffer small JSON API bodies so we can safely retry once if the container restarted mid-flight.
+    const bodyBuffer = hasBody ? await request.arrayBuffer() : undefined;
+
+    try {
+      return await this.ctx.container!.getTcpPort(PORT).fetch(this.buildForwardedRequest(request, bodyBuffer));
+    } catch (err) {
+      // Container may have crashed or restarted between requests — recover once automatically.
+      console.warn("Container fetch failed, attempting cold recovery:", err instanceof Error ? err.message : String(err));
+      this.ready = false;
+      this.imageChecked = false;
+      await this.ensureReady();
+      return this.ctx.container!.getTcpPort(PORT).fetch(this.buildForwardedRequest(request, bodyBuffer));
+    }
   }
 
   private async startAndWaitForPort(): Promise<void> {
     const container = this.ctx.container!;
-    if (container.running) {
+    if (container.running && !this.imageChecked) {
       const info = await container.inspect();
       if (info && info.image !== container.images.base) {
         console.log("New container image deployed, restarting container:", info.image, "->", container.images.base);
+        this.ready = false;
         await container.destroy();
       }
+      this.imageChecked = true;
     }
 
     if (!container.running) {
@@ -129,23 +173,28 @@ export class GameServer extends DurableObject<Env> {
           ...(this.env.GOOGLE_CLIENT_SECRET && { GOOGLE_CLIENT_SECRET: this.env.GOOGLE_CLIENT_SECRET }),
         },
       });
+      this.imageChecked = true;
     }
     this.observeExit();
     await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
+    this.lastTimeoutRefresh = Date.now();
 
     // running means startup was requested, not that the HTTP server is ready.
     const port = container.getTcpPort(PORT);
-    for (let attempt = 0; attempt < 100; attempt++) {
+    for (let attempt = 0; attempt < 120; attempt++) {
       try {
         const response = await port.fetch("http://container/health", {
-          signal: AbortSignal.timeout(1000),
+          signal: AbortSignal.timeout(2000),
         });
         await response.body?.cancel();
-        if (response.ok) return;
+        if (response.ok) {
+          this.ready = true;
+          return;
+        }
       } catch {
         // The port may not be listening yet. Retry the readiness probe only.
       }
-      await scheduler.wait(200);
+      await scheduler.wait(250);
     }
     throw new Error("Container did not become ready on port 8080");
   }
@@ -158,6 +207,8 @@ export class GameServer extends DurableObject<Env> {
       .catch((error: unknown) => console.error("Container failed:", error))
       .finally(() => {
         this.monitoring = undefined;
+        this.ready = false;
+        this.imageChecked = false;
       });
     this.ctx.waitUntil(this.monitoring);
   }
