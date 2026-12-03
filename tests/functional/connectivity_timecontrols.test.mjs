@@ -411,18 +411,19 @@ test("8. Disconnect, opponent presence notification, and reconnect resynchronize
   // White disconnects abruptly
   white.close();
   const dropped = await black.waitFor(
-    (m) => m.type === "presence" && m.connected?.white === false,
+    (m) => m.type === "presence" && m.color === "white" && m.connected === false,
     10_000,
     "opponent disconnect presence",
   );
-  assert.equal(dropped.connected.white, false);
-  assert.equal(dropped.connected.black, true);
-  assert.ok(dropped.abandonMs.white > 0, "abandonMs countdown must start on disconnect");
+  assert.equal(dropped.gameId, gameId);
+  assert.equal(dropped.color, "white");
+  assert.equal(dropped.connected, false);
+  assert.ok(dropped.abandonMs > 0, "abandonMs countdown must start on disconnect");
 
   // White reconnects with a fresh ticket and must automatically receive full game_state resync
   const whiteReborn = track(new WsClient("reconn-white-reborn", white.guest));
   const restoredPromise = black.waitFor(
-    (m) => m.type === "presence" && m.connected?.white === true,
+    (m) => m.type === "presence" && m.color === "white" && m.connected === true,
     10_000,
     "opponent reconnect presence",
   );
@@ -435,8 +436,8 @@ test("8. Disconnect, opponent presence notification, and reconnect resynchronize
   assert.equal(resync.game.moves.length, 2);
   assert.equal(resync.game.moves[0].san, "d4");
   assert.equal(resync.game.moves[1].san, "d5");
-  assert.equal(restored.connected.white, true);
-  assert.equal(restored.abandonMs.white, null);
+  assert.equal(restored.connected, true);
+  assert.equal(restored.abandonMs, null);
 
   // Clean finish
   whiteReborn.send({ type: "resign", gameId });
