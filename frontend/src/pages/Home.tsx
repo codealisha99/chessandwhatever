@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useOnline } from '../context/OnlineContext'
-import { api } from '../lib/api'
+import { api, ApiError } from '../lib/api'
 import { TIME_CONTROLS } from '../lib/timeControls'
 import type { Color } from '../lib/types'
 import { ClockDemo } from './home/ClockDemo'
@@ -30,8 +30,8 @@ type Pending = { kind: 'queue'; tc: string } | { kind: 'room'; tc: string; color
 const CLOSING_TCS = ['3+2', '5+3', '10+0']
 
 export default function Home() {
-  const { user, playAsGuest } = useAuth()
-  const { status, queuedFor, room, send, notify } = useOnline()
+  const { user, ensureGuest } = useAuth()
+  const { status, connectionError, queuedFor, room, send, notify } = useOnline()
   const [pending, setPending] = useState<Pending>(null)
   const [busy, setBusy] = useState(false)
   const [stats, setStats] = useState<Stats | null>(null)
@@ -46,19 +46,38 @@ export default function Home() {
   // actions requested before the socket was ready (e.g. right after guest sign-in)
   useEffect(() => {
     if (!pending || status !== 'online') return
-    if (pending.kind === 'queue') send({ type: 'queue', tc: pending.tc })
-    else send({ type: 'create_room', tc: pending.tc, color: pending.color })
-    setPending(null)
-  }, [pending, status, send])
+    const ok =
+      pending.kind === 'queue'
+        ? send({ type: 'queue', tc: pending.tc })
+        : send({ type: 'create_room', tc: pending.tc, color: pending.color })
+    if (ok) {
+      setPending(null)
+    } else {
+      notify('Matchmaking connection is temporarily unavailable. Retrying…', 'error')
+    }
+  }, [pending, status, send, notify])
+
+  // Clear stuck pending state if WebSocket or matchmaking connection fails
+  useEffect(() => {
+    if (pending && connectionError) {
+      setPending(null)
+    }
+  }, [pending, connectionError])
 
   async function ensureUser() {
     if (user) return true
     setBusy(true)
     try {
-      await playAsGuest()
+      await ensureGuest()
       return true
     } catch (e) {
-      notify((e as Error).message, 'error')
+      const msg =
+        e instanceof ApiError
+          ? e.code === 'AUTH_REQUIRED'
+            ? 'Authentication is required to continue. Please sign in or try again.'
+            : e.message
+          : 'Could not initialize a guest session. Please try again.'
+      notify(msg, 'error')
       return false
     } finally {
       setBusy(false)

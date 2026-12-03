@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { getWsTicket, wsUrl } from '../lib/api'
+import { ApiError, getWsTicket, wsUrl } from '../lib/api'
 import { playSound, soundForSan } from '../lib/sound'
 import type { ChatLine, Clocks, Color, GameResult, GameView, Room, WireMove } from '../lib/types'
 import { useAuth } from './AuthContext'
@@ -23,6 +23,7 @@ type ConnStatus = 'offline' | 'connecting' | 'online'
 
 interface OnlineValue {
   status: ConnStatus
+  connectionError: string | null
   queuedFor: string | null
   room: Room | null
   games: Record<string, LiveGame>
@@ -55,6 +56,7 @@ export function OnlineProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [status, setStatus] = useState<ConnStatus>('offline')
+  const [connectionError, setConnectionError] = useState<string | null>(null)
   const [queuedFor, setQueuedFor] = useState<string | null>(null)
   const [room, setRoom] = useState<Room | null>(null)
   const [games, setGames] = useState<Record<string, LiveGame>>({})
@@ -204,6 +206,7 @@ export function OnlineProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!token || !user) {
       setStatus('offline')
+      setConnectionError(null)
       return
     }
     let attempt = 0
@@ -217,19 +220,38 @@ export function OnlineProvider({ children }: { children: ReactNode }) {
       let ticket: string | null = null
       try {
         ticket = await getWsTicket()
-      } catch {
+      } catch (err) {
         if (stopped) return
+        if (err instanceof ApiError && (err.status === 401 || err.code === 'AUTH_REQUIRED')) {
+          setConnectionError('Your session expired. Please pick a time control again to start a fresh session.')
+          notify('Your session expired. Pick a clock again to continue.', 'error')
+          void refresh()
+          return
+        }
+        const msg =
+          err instanceof ApiError && err.code === 'NETWORK_TIMEOUT'
+            ? 'Connection timed out while contacting the game server. Retrying…'
+            : err instanceof ApiError && err.code === 'GAME_SERVER_UNAVAILABLE'
+              ? 'Game server is temporarily unavailable. Retrying connection…'
+              : 'Could not authorize real-time game connection. Retrying…'
         setStatus('connecting')
+        if (attempt === 1) {
+          setConnectionError(msg)
+          notify(msg, 'error')
+        }
         if (attempt >= 2) void refresh()
         retryTimer = setTimeout(open, BACKOFF_MS[Math.min(attempt++, BACKOFF_MS.length - 1)])
         return
       }
 
       if (stopped) return
+      let opened = false
       const ws = new WebSocket(wsUrl(ticket, true))
       wsRef.current = ws
       ws.onopen = () => {
+        opened = true
         attempt = 0
+        setConnectionError(null)
         setStatus('online')
         pingTimer = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ type: 'ping', t: Date.now() })), PING_MS)
         // re-sync every game we are looking at (spectated games need re-subscribing after a reconnect)
@@ -249,6 +271,11 @@ export function OnlineProvider({ children }: { children: ReactNode }) {
         if (wsRef.current === ws) wsRef.current = null
         if (stopped) return
         setStatus('connecting')
+        if (!opened && attempt === 1) {
+          const wsMsg = 'WebSocket connection failed. Real-time matchmaking is temporarily unavailable — retrying…'
+          setConnectionError(wsMsg)
+          notify(wsMsg, 'error')
+        }
         // a stale/invalid token makes every upgrade fail — let auth find out and log us out
         if (attempt >= 2) void refresh()
         retryTimer = setTimeout(open, BACKOFF_MS[Math.min(attempt++, BACKOFF_MS.length - 1)])
@@ -264,7 +291,7 @@ export function OnlineProvider({ children }: { children: ReactNode }) {
       wsRef.current = null
       setStatus('offline')
     }
-  }, [token, user?.id, refresh]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [token, user?.id, refresh, notify]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const move = useCallback(
     (gameId: string, mv: Omit<WireMove, 'san'>, san: string) => {
@@ -296,8 +323,8 @@ export function OnlineProvider({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo<OnlineValue>(
-    () => ({ status, queuedFor, room, games, missing, toasts, send, move, notify, dismiss }),
-    [status, queuedFor, room, games, missing, toasts, send, move, notify, dismiss],
+    () => ({ status, connectionError, queuedFor, room, games, missing, toasts, send, move, notify, dismiss }),
+    [status, connectionError, queuedFor, room, games, missing, toasts, send, move, notify, dismiss],
   )
   return <OnlineContext.Provider value={value}>{children}</OnlineContext.Provider>
 }

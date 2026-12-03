@@ -18,12 +18,14 @@ const PORT = 8080;
 const INACTIVITY_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 // Refresh inactivity timeout at most every 5 minutes instead of on every single request
 const TIMEOUT_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
-const VERCEL_PREVIEW_ORIGIN = /^https:\/\/gambit-[a-z0-9-]+\.vercel\.app$/;
+const VERCEL_PREVIEW_ORIGIN = /^https:\/\/(?:gambit|chessandwhatever)(?:-[a-z0-9-]+)?\.vercel\.app$/;
+const DEFAULT_ALLOWED_ORIGINS =
+  "https://gambit-mocha.vercel.app,https://chessandwhatever.codealisha99.workers.dev,http://localhost:5173,http://localhost:4173,http://127.0.0.1:5173";
 
 function getAllowedOrigin(request: Request, env: Env): string | null {
   const origin = request.headers.get("origin");
   if (!origin) return "*";
-  const configured = (env.ALLOWED_ORIGINS ?? "https://gambit-mocha.vercel.app,https://chessandwhatever.codealisha99.workers.dev,http://localhost:5173")
+  const configured = (env.ALLOWED_ORIGINS ?? DEFAULT_ALLOWED_ORIGINS)
     .split(",")
     .map((o) => o.trim())
     .filter(Boolean);
@@ -245,7 +247,7 @@ export default {
         ? `Missing required Cloudflare Worker secret(s): ${missingSecrets.join(", ")}.`
         : "Game server is starting up or temporarily unavailable.";
       const errorResponse = new Response(
-        JSON.stringify({ ok: false, error: errorMsg, details: message }),
+        JSON.stringify({ ok: false, code: "GAME_SERVER_UNAVAILABLE", error: errorMsg, details: message }),
         { status: 503, headers: { "Content-Type": "application/json" } }
       );
       return addCorsHeaders(errorResponse, request, env);
