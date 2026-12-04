@@ -58,6 +58,8 @@ export class GameManager {
   private outbox = new Map<string, Promise<void>>();
   /** Serializes async move/state mutations per game so durable DB commits never interleave. */
   private gameLocks = new Map<string, Promise<void>>();
+  /** Tracks recently finished game IDs so in-flight DB deletes never resurrect finished games on rapid requeue. */
+  private recentlyFinished = new Map<string, number>();
   private playerCache = new Map<string, { info: PlayerInfo; at: number }>();
   private timer: NodeJS.Timeout | null = null;
   private takingOver = new Map<string, Promise<Game | null>>();
@@ -241,6 +243,23 @@ export class GameManager {
     }
   }
 
+  private isFinishedLocally(gid: string): boolean {
+    const owned = this.owned.get(gid);
+    if (owned && owned.status !== "active") return true;
+    const at = this.recentlyFinished.get(gid);
+    if (at !== undefined) {
+      if (Date.now() - at < 5 * 60_000) return true;
+      this.recentlyFinished.delete(gid);
+    }
+    return false;
+  }
+
+  private async activeGameOf(userId: string): Promise<string | null> {
+    const gid = await games.activeOf(userId);
+    if (gid && this.isFinishedLocally(gid)) return null;
+    return gid;
+  }
+
   private async attach(ws: WebSocket, userId: string, preloadedUser: User | null): Promise<void> {
     let set = this.sockets.get(userId);
     if (!set) {
@@ -271,15 +290,22 @@ export class GameManager {
     if (user) this.cachePlayer(user);
     this.sendTo(ws, { type: "hello", user, instance: config.instanceId, ...(await this.lobbyStatus(userId)) });
 
-    let gid = await games.activeOf(userId);
+    let gid = await this.activeGameOf(userId);
     let snap: GameSnapshot | null = gid ? await games.load(gid) : null;
+    if (snap && this.isFinishedLocally(snap.id)) {
+      snap = null;
+      gid = null;
+    }
     // Durable PostgreSQL fallback if Redis was wiped (e.g. after container restart)
     if (!snap) {
       const dbSnap = await repo.findActiveGameForUser<GameSnapshot>(userId).catch(() => null);
-      if (dbSnap && dbSnap.status === "active") {
-        snap = dbSnap;
-        gid = dbSnap.id;
-        await this.takeoverFromSnapshot(dbSnap);
+      if (dbSnap && dbSnap.status === "active" && !this.isFinishedLocally(dbSnap.id)) {
+        const redisSnap = await games.load(dbSnap.id).catch(() => null);
+        if (!redisSnap || redisSnap.status === "active") {
+          snap = dbSnap;
+          gid = dbSnap.id;
+          await this.takeoverFromSnapshot(dbSnap);
+        }
       }
     }
     if (!gid || !snap || snap.status !== "active") return;
@@ -304,7 +330,7 @@ export class GameManager {
     if (!presence.isSingleInstance() && (await presence.isOnline(userId))) return;
     await queue.leave(userId);
     await rooms.closeFor(userId);
-    const gid = await games.activeOf(userId);
+    const gid = await this.activeGameOf(userId);
     if (gid) await this.route(gid, userId, { type: "presence", connected: false });
   }
 
@@ -570,6 +596,7 @@ export class GameManager {
     const pending = this.takingOver.get(gid);
     if (pending) return pending;
     const attempt = (async () => {
+      if (this.isFinishedLocally(gid)) return this.owned.get(gid) ?? null;
       const snap = (await games.load(gid)) ?? (await repo.findActiveGameById<GameSnapshot>(gid).catch(() => null));
       if (!snap) {
         await games.dropLive(gid);
@@ -635,6 +662,13 @@ export class GameManager {
   private onFinished(game: Game): void {
     log.info("game finished", { id: game.id, ...game.result });
     metrics.inc("games_finished_total");
+    this.recentlyFinished.set(game.id, Date.now());
+    if (this.recentlyFinished.size > 5000) {
+      const cutoff = Date.now() - 5 * 60_000;
+      for (const [id, at] of this.recentlyFinished) {
+        if (at < cutoff) this.recentlyFinished.delete(id);
+      }
+    }
     this.playerCache.delete(game.whiteId);
     this.playerCache.delete(game.blackId);
 
@@ -737,13 +771,17 @@ export class GameManager {
 
   /** If the user is mid-game, re-send it instead of starting something new. */
   private async redirectIfPlaying(userId: string): Promise<boolean> {
-    const gid = await games.activeOf(userId);
+    const gid = await this.activeGameOf(userId);
     let snap = gid ? await games.load(gid) : null;
+    if (snap && this.isFinishedLocally(snap.id)) snap = null;
     if (!snap) {
       const dbSnap = await repo.findActiveGameForUser<GameSnapshot>(userId).catch(() => null);
-      if (dbSnap && dbSnap.status === "active") {
-        snap = dbSnap;
-        await this.takeoverFromSnapshot(dbSnap);
+      if (dbSnap && dbSnap.status === "active" && !this.isFinishedLocally(dbSnap.id)) {
+        const redisSnap = await games.load(dbSnap.id).catch(() => null);
+        if (!redisSnap || redisSnap.status === "active") {
+          snap = dbSnap;
+          await this.takeoverFromSnapshot(dbSnap);
+        }
       }
     }
     if (!snap || snap.status !== "active") return false;
@@ -758,7 +796,7 @@ export class GameManager {
       const opponent = await queue.match(userId, tc);
       if (!opponent) return this.pushLobby(userId);
       const oppOnline = this.sockets.has(opponent) || (await presence.isOnline(opponent));
-      if (opponent === userId || !oppOnline || (await games.activeOf(opponent))) continue;
+      if (opponent === userId || !oppOnline || (await this.activeGameOf(opponent))) continue;
       const [w, b] = randomInt(2) === 0 ? [userId, opponent] : [opponent, userId];
       if (await this.startGame(w, b, tc)) return;
     }
@@ -780,7 +818,7 @@ export class GameManager {
     const hostOnline = peek ? this.sockets.has(peek.hostId) || (await presence.isOnline(peek.hostId)) : false;
     if (!peek || !hostOnline) return fail("That invite has expired or does not exist.");
     if (peek.hostId === userId) return fail("Share this link with a friend — you can't join your own room.");
-    if (await games.activeOf(peek.hostId)) return fail("Your friend is already in another game.");
+    if (await this.activeGameOf(peek.hostId)) return fail("Your friend is already in another game.");
     const room = await rooms.take(code);
     if (!room) return fail("Someone else just joined that invite.");
     await queue.leave(userId);
@@ -879,7 +917,7 @@ export class GameManager {
     const color = game.colorOf(userId)!;
     if (game.status !== "finished") return;
     const opponentId = color === "white" ? game.blackId : game.whiteId;
-    if ((await games.activeOf(userId)) || (await games.activeOf(opponentId))) {
+    if ((await this.activeGameOf(userId)) || (await this.activeGameOf(opponentId))) {
       return this.toUser(userId, { type: "error", message: "Rematch unavailable — a player is already in another game." });
     }
     if (game.rematchFrom && game.rematchFrom !== color) {
