@@ -59,6 +59,22 @@ export const config = {
   frontendUrl: (process.env.FRONTEND_URL ?? "http://localhost:5173").replace(/\/$/, ""),
   emailProvider: process.env.EMAIL_PROVIDER ?? "development",
   guestRetentionDays: Number(process.env.GUEST_RETENTION_DAYS ?? 7),
-  ticketTtlMs: 30_000,
+  ticketTtlMs: Number(process.env.TICKET_TTL_MS ?? 30_000),
   resetTokenTtlMs: 15 * 60_000,
+  /** PostgreSQL pool size (tuned for Neon pooled endpoints + reconnect bursts) */
+  pgPoolMax: Number(process.env.PG_POOL_MAX ?? 20),
+  /** Durably persist active game state transitions to PostgreSQL before acknowledging moves */
+  durableMoves: process.env.DURABLE_MOVES !== "0",
+  /** Distributed rate limits for POST /api/auth/ticket */
+  ticketRateWindowMs: Number(process.env.TICKET_RATE_WINDOW_MS ?? 60_000),
+  ticketRateMaxPerIp: Number(process.env.TICKET_RATE_MAX_IP ?? 60),
+  ticketRateMaxPerUser: Number(process.env.TICKET_RATE_MAX_USER ?? 20),
+  /** WebSocket connection limits */
+  maxWsPerUser: Number(process.env.MAX_WS_PER_USER ?? 5),
+  maxWsPerIp: Number(process.env.MAX_WS_PER_IP ?? 100),
+  maxWsTotal: Number(process.env.MAX_WS_TOTAL ?? 2000),
+  maxWatchersPerGame: Number(process.env.MAX_WATCHERS_PER_GAME ?? 500),
+  wsUpgradeRateWindowMs: Number(process.env.WS_UPGRADE_RATE_WINDOW_MS ?? 60_000),
+  wsUpgradeRateMaxPerUser: Number(process.env.WS_UPGRADE_RATE_MAX_USER ?? 30),
+  wsUpgradeRateMaxPerIp: Number(process.env.WS_UPGRADE_RATE_MAX_IP ?? 120),
 };

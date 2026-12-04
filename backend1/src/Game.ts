@@ -36,6 +36,7 @@ interface ChatLine {
  */
 export interface GameSnapshot {
   id: string;
+  version?: number;
   white: PlayerInfo;
   black: PlayerInfo;
   tc: TimeControl;
@@ -52,6 +53,20 @@ export interface GameSnapshot {
   connected: Record<Color, boolean>;
   abandonAt: Record<Color, number | null>;
 }
+
+export type StagedMoveResult =
+  | { kind: "rejected"; reason: string }
+  | { kind: "duplicate"; event: object }
+  | {
+      kind: "staged";
+      version: number;
+      moveEvent: object;
+      finishEvent: object | null;
+      snapshotJson: string;
+      status: "active" | "finished";
+      finalize: () => void;
+      rollback: () => void;
+    };
 
 /** to: undefined = players + spectators, otherwise a single userId. */
 export type Emit = (msg: object, to?: string) => void;
@@ -121,6 +136,7 @@ export class Game {
   private s: GameSnapshot;
   private turnTimer: NodeJS.Timeout | null = null;
   private abandonTimers: Partial<Record<Color, NodeJS.Timeout>> = {};
+  private appliedClientMoves = new Map<string, object>();
   private readonly emit: Emit;
   private readonly onFinish: (g: Game) => void;
 
@@ -136,10 +152,12 @@ export class Game {
       "id" in init
         ? {
             ...structuredClone(init),
+            version: typeof init.version === "number" ? init.version : init.moves.length,
             chat: Array.isArray(init.chat) ? structuredClone(init.chat) : [],
           }
         : {
             id: randomBytes(6).toString("base64url"),
+            version: 0,
             white: init.white,
             black: init.black,
             tc: init.tc,
@@ -170,6 +188,9 @@ export class Game {
 
   get id(): string {
     return this.s.id;
+  }
+  get version(): number {
+    return this.s.version ?? 0;
   }
   get whiteId(): string {
     return this.s.white.id;
@@ -206,6 +227,16 @@ export class Game {
     return structuredClone(this.s);
   }
 
+  /** Fast hot-path serializer (avoids structuredClone overhead when snapshotting for DB/Redis). */
+  serializeSnapshot(): string {
+    return JSON.stringify(this.s);
+  }
+
+  /** Read-only metadata reference without deep cloning. */
+  get stateRef(): Readonly<GameSnapshot> {
+    return this.s;
+  }
+
   colorOf(userId: string): Color | null {
     return userId === this.s.white.id ? "white" : userId === this.s.black.id ? "black" : null;
   }
@@ -240,27 +271,41 @@ export class Game {
     if (this.s.status === "active") this.scheduleTurnTimer();
   }
 
-  /** Returns an error message, or null on success. */
-  move(userId: string, input: MoveInput): string | null {
-    if (this.s.status !== "active") return "Game is over";
+  /**
+   * Validates and stages a move without yet acknowledging it to clients.
+   * Call `finalize()` once durably committed, or `rollback()` if durable commit fails.
+   */
+  stageMove(userId: string, input: MoveInput, clientMoveId?: string): StagedMoveResult {
+    if (clientMoveId && this.appliedClientMoves.has(clientMoveId)) {
+      return { kind: "duplicate", event: this.appliedClientMoves.get(clientMoveId)! };
+    }
+    if (this.s.status !== "active") return { kind: "rejected", reason: "Game is over" };
     const color = this.colorOf(userId);
-    if (!color) return "You are not playing in this game";
-    if (color !== this.turn) return "Not your turn";
+    if (!color) return { kind: "rejected", reason: "You are not playing in this game" };
+    if (color !== this.turn) return { kind: "rejected", reason: "Not your turn" };
 
     const now = Date.now();
     const wasRunning = clockRunning(this.s);
     if (wasRunning && this.remaining(color, now) <= 0) {
       this.s.clocks[color] = 0;
       this.flag(color);
-      return "Out of time";
+      return { kind: "rejected", reason: "Out of time" };
     }
 
     let played;
     try {
       played = this.chess.move(input);
     } catch {
-      return "Illegal move";
+      return { kind: "rejected", reason: "Illegal move" };
     }
+
+    // Capture minimal rollback state before mutating `this.s`
+    const prevClock = this.s.clocks[color];
+    const prevFen = this.s.fen;
+    const prevTurnStartedAt = this.s.turnStartedAt;
+    const prevDrawOffer = this.s.drawOfferFrom;
+    const prevVersion = this.s.version ?? 0;
+
     if (wasRunning) {
       this.s.clocks[color] = this.s.clocks[color] - (now - this.s.turnStartedAt) + this.s.tc.incrementMs;
     }
@@ -271,23 +316,66 @@ export class Game {
     this.s.moves.push(record);
     this.s.fen = this.chess.fen();
     this.s.turnStartedAt = now;
+    this.s.version = prevVersion + 1;
     if (this.s.drawOfferFrom && this.s.drawOfferFrom !== color) this.s.drawOfferFrom = null;
 
-    this.emit({
+    const moveEvent = {
       type: "move",
       gameId: this.id,
+      version: this.s.version,
       move: { san: record.san, from: record.from, to: record.to, promotion: record.promotion },
       ply: this.s.moves.length,
       clocks: clocksOf(this.s, now),
       drawOfferFrom: this.s.drawOfferFrom,
-    });
+    };
 
-    if (this.chess.isCheckmate()) this.finish(color, "checkmate");
-    else if (this.chess.isStalemate()) this.finish(null, "stalemate");
-    else if (this.chess.isInsufficientMaterial()) this.finish(null, "insufficient material");
-    else if (this.chess.isThreefoldRepetition()) this.finish(null, "threefold repetition");
-    else if (this.chess.isDrawByFiftyMoves()) this.finish(null, "fifty-move rule");
-    else this.scheduleTurnTimer();
+    // Determine terminal outcome without firing side effects until `finalize()`
+    let endOutcome: { winner: Color | null; reason: string } | null = null;
+    if (this.chess.isCheckmate()) endOutcome = { winner: color, reason: "checkmate" };
+    else if (this.chess.isStalemate()) endOutcome = { winner: null, reason: "stalemate" };
+    else if (this.chess.isInsufficientMaterial()) endOutcome = { winner: null, reason: "insufficient material" };
+    else if (this.chess.isThreefoldRepetition()) endOutcome = { winner: null, reason: "threefold repetition" };
+    else if (this.chess.isDrawByFiftyMoves()) endOutcome = { winner: null, reason: "fifty-move rule" };
+
+    const snapshotJson = this.serializeSnapshot();
+    const version = this.s.version;
+
+    return {
+      kind: "staged",
+      version,
+      moveEvent,
+      finishEvent: null,
+      snapshotJson,
+      status: endOutcome ? "finished" : "active",
+      finalize: () => {
+        if (clientMoveId) {
+          this.appliedClientMoves.set(clientMoveId, moveEvent);
+          if (this.appliedClientMoves.size > 32) {
+            const oldest = this.appliedClientMoves.keys().next().value;
+            if (oldest) this.appliedClientMoves.delete(oldest);
+          }
+        }
+        this.emit(moveEvent);
+        if (endOutcome) this.finish(endOutcome.winner, endOutcome.reason);
+        else this.scheduleTurnTimer();
+      },
+      rollback: () => {
+        this.chess.undo();
+        this.s.moves.pop();
+        this.s.clocks[color] = prevClock;
+        this.s.fen = prevFen;
+        this.s.turnStartedAt = prevTurnStartedAt;
+        this.s.drawOfferFrom = prevDrawOffer;
+        this.s.version = prevVersion;
+      },
+    };
+  }
+
+  /** Returns an error message, or null on success (synchronous helper preserved for unit tests). */
+  move(userId: string, input: MoveInput): string | null {
+    const res = this.stageMove(userId, input);
+    if (res.kind === "rejected") return res.reason;
+    if (res.kind === "staged") res.finalize();
     return null;
   }
 
@@ -377,6 +465,7 @@ export class Game {
       this.armAbandon(c, config.abandonTimeoutMs);
     }
     if (!connected && this.s.rematchFrom === other(c)) this.s.rematchFrom = null;
+    this.s.version = (this.s.version ?? 0) + 1;
     this.emit({
       type: "presence",
       gameId: this.id,
@@ -392,6 +481,7 @@ export class Game {
     // freeze the side-to-move's clock at the moment the game ended
     if (clockRunning(this.s)) this.s.clocks[this.turn] = this.remaining(this.turn, endedAt);
     this.s.status = "finished";
+    this.s.version = (this.s.version ?? 0) + 1;
     this.s.drawOfferFrom = null;
     this.s.abandonAt = { white: null, black: null };
     this.clearTimers();

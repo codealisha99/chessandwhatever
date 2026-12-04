@@ -6,6 +6,10 @@ interface Env {
   ASSETS: Fetcher;
   DATABASE_URL: string;
   AUTH_SECRET: string;
+  REDIS_URL?: string;
+  CONTAINER_INSTANCE?: "lite" | "basic" | "standard-1" | "standard-2" | "standard-3" | "standard-4";
+  DURABLE_MOVES?: string;
+  PG_POOL_MAX?: string;
   FRONTEND_URL?: string;
   ALLOWED_ORIGINS?: string;
   GOOGLE_CLIENT_ID?: string;
@@ -161,13 +165,16 @@ export class GameServer extends DurableObject<Env> {
       const allowedOrigins = this.env.ALLOWED_ORIGINS ?? "https://gambit-mocha.vercel.app,https://chessandwhatever.codealisha99.workers.dev,http://localhost:5173";
       container.start({
         image: container.images.base,
-        instance: "basic",
+        instance: this.env.CONTAINER_INSTANCE ?? "basic",
         enableInternet: true,
         env: {
           NODE_ENV: "production",
           PORT: String(PORT),
           DATABASE_URL: this.env.DATABASE_URL,
           AUTH_SECRET: this.env.AUTH_SECRET,
+          ...(this.env.REDIS_URL && { REDIS_URL: this.env.REDIS_URL }),
+          ...(this.env.DURABLE_MOVES && { DURABLE_MOVES: this.env.DURABLE_MOVES }),
+          ...(this.env.PG_POOL_MAX && { PG_POOL_MAX: this.env.PG_POOL_MAX }),
           FRONTEND_URL: frontendUrl,
           CORS_ORIGINS: allowedOrigins,
           GOOGLE_REDIRECT_URI: this.env.GOOGLE_REDIRECT_URI ?? "https://chessandwhatever.codealisha99.workers.dev/api/auth/google/callback",

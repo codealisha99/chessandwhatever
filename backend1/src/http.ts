@@ -17,8 +17,9 @@ import { repo, type GameRecord, type Session, type User } from "./db.ts";
 import { emailService } from "./email.ts";
 import type { GameManager } from "./GameManager.ts";
 import { log } from "./logger.ts";
+import { metrics } from "./metrics.ts";
 import { createAuthorizationRequest, createOAuthExchangeCode, exchangeAndVerifyCode, redeemOAuthExchangeCode } from "./oauth.ts";
-import { cache, KEYS, rateLimited, redis } from "./redis.ts";
+import { cache, KEYS, rateLimited, redis, revocation } from "./redis.ts";
 
 type Json = Record<string, unknown> | unknown[];
 
@@ -77,17 +78,29 @@ async function authSession(req: IncomingMessage): Promise<{ user: User; session:
   const header = req.headers.authorization ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : null;
   const verified = verifyToken(token);
-  if (!verified) throw new HttpError(401, "Please sign in again.");
-
-  const user = await repo.findUserById(verified.userId);
-  if (!user) throw new HttpError(401, "User not found.");
+  if (!verified) {
+    metrics.inc("auth_failures_total");
+    throw new HttpError(401, "Please sign in again.");
+  }
 
   if (verified.sessionId) {
-    const active = await repo.isSessionActive(verified.sessionId);
-    if (!active) throw new HttpError(401, "Session has been revoked or expired.");
-    const sess = await repo.findSession(verified.sessionId);
-    if (!sess) throw new HttpError(401, "Session not found.");
-    return { user, session: sess };
+    // Single indexed SQL JOIN replacing 3 sequential queries (findUserById + isSessionActive + findSession)
+    const row = await repo.findUserWithSession(verified.userId, verified.sessionId);
+    if (!row) {
+      metrics.inc("auth_failures_total");
+      throw new HttpError(401, "Session not found.");
+    }
+    if (row.session.revokedAt !== null || row.session.expiresAt <= Date.now()) {
+      metrics.inc("auth_failures_total");
+      throw new HttpError(401, "Session has been revoked or expired.");
+    }
+    return row;
+  }
+
+  const user = await repo.findUserById(verified.userId);
+  if (!user) {
+    metrics.inc("auth_failures_total");
+    throw new HttpError(401, "User not found.");
   }
 
   // Fallback for legacy tokens without sessionId
@@ -157,27 +170,39 @@ export function createHttpHandler(manager: GameManager) {
       throw new HttpError(503, "Could not create a guest account. Try again.");
     }],
     ["POST", /^\/api\/auth\/ticket$/, async (req, res) => {
+      const t0 = performance.now();
+      const ip = clientIp(req);
+      if (await rateLimited("ticket-ip", ip, config.ticketRateMaxPerIp, config.ticketRateWindowMs)) {
+        res.setHeader("Retry-After", String(Math.ceil(config.ticketRateWindowMs / 1000)));
+        throw new HttpError(429, "Too many connection ticket requests. Try again shortly.");
+      }
       const { user, session } = await authSession(req);
-      const ticket = randomUUID();
+      if (await rateLimited("ticket-user", user.id, config.ticketRateMaxPerUser, config.ticketRateWindowMs)) {
+        res.setHeader("Retry-After", String(Math.ceil(config.ticketRateWindowMs / 1000)));
+        throw new HttpError(429, "Too many connection ticket requests for this account. Try again shortly.");
+      }
+      const ticket = randomBytes(32).toString("base64url");
       const ttlSeconds = Math.max(1, Math.ceil(config.ticketTtlMs / 1000));
+      // Embed verified user snapshot in the short-lived single-use ticket so WS upgrade requires 0 DB queries.
       await redis.set(
         KEYS.ticket(ticket),
-        JSON.stringify({ userId: user.id, sessionId: session.id }),
+        JSON.stringify({ userId: user.id, sessionId: session.id, user, issuedAt: Date.now() }),
         "EX",
         ttlSeconds,
       );
+      metrics.observe("auth_ticket_ms", performance.now() - t0);
       ok(res, { ticket, expiresIn: ttlSeconds });
     }],
     ["POST", /^\/api\/auth\/logout$/, async (req, res) => {
       const { user, session } = await authSession(req);
-      await repo.revokeSession(session.id);
-      await manager.revokeUserSessions(user.id, session.id);
+      await Promise.all([repo.revokeSession(session.id), revocation.markSessionRevoked(session.id)]);
+      manager.revokeUserSessions(user.id, session.id);
       ok(res, { message: "Logged out successfully" });
     }],
     ["POST", /^\/api\/auth\/logout-all$/, async (req, res) => {
       const { user } = await authSession(req);
-      await repo.revokeAllUserSessions(user.id);
-      await manager.revokeUserSessions(user.id);
+      await Promise.all([repo.revokeAllUserSessions(user.id), revocation.markUserRevoked(user.id)]);
+      manager.revokeUserSessions(user.id);
       ok(res, { message: "All sessions logged out successfully" });
     }],
     ["GET", /^\/api\/auth\/google$/, async (req, res) => {
@@ -321,8 +346,8 @@ export function createHttpHandler(manager: GameManager) {
       const newHash = await hashPassword(password);
       await repo.consumeResetTokenAndSetPassword(tokenRecord.id, tokenRecord.userId, newHash);
 
-      await repo.revokeAllUserSessions(tokenRecord.userId);
-      await manager.revokeUserSessions(tokenRecord.userId);
+      await Promise.all([repo.revokeAllUserSessions(tokenRecord.userId), revocation.markUserRevoked(tokenRecord.userId)]);
+      manager.revokeUserSessions(tokenRecord.userId);
 
       ok(res, { message: "Password updated successfully. You can now sign in with your new password." });
     }],
@@ -341,7 +366,36 @@ export function createHttpHandler(manager: GameManager) {
       }
       ok(res, await repo.findUserById(user.id));
     }],
-    ["GET", /^\/(?:api\/)?health$/, async (_req, res) => ok(res, { status: "ok", instance: config.instanceId, ...(await manager.stats()) })],
+    ["GET", /^\/(?:api\/)?health$/, async (_req, res) => {
+      const ready = manager.isReady();
+      const [redisOk, pgOk, stats] = await Promise.all([
+        redis.ping().then(() => true, () => false),
+        repo.ping().then(() => true, () => false),
+        manager.stats().catch(() => null),
+      ]);
+      const healthy = ready && redisOk && pgOk && stats !== null && stats.instances >= 1;
+      const body = {
+        ok: healthy,
+        data: {
+          status: healthy ? "ok" : "degraded",
+          instance: config.instanceId,
+          dependencies: { redis: redisOk, postgres: pgOk, ready },
+          ...(stats ?? { online: 0, playing: 0, waiting: 0, waitingBy: {}, instances: 0 }),
+        },
+        ...(healthy ? {} : { error: "Game server dependencies are degraded." }),
+      };
+      send(res, healthy ? 200 : 503, body);
+    }],
+    ["GET", /^\/api\/metrics$/, async (req, res) => {
+      const url = new URL(req.url ?? "/", "http://localhost");
+      const gauges = await manager.metricsGauges();
+      if (url.searchParams.get("format") === "prometheus" || req.headers.accept?.includes("text/plain")) {
+        res.writeHead(200, { "Content-Type": "text/plain; version=0.0.4; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(metrics.toPrometheus(gauges));
+        return;
+      }
+      ok(res, metrics.snapshot(gauges));
+    }],
     ["GET", /^\/api\/stats$/, async (_req, res) => {
       const live = await manager.stats();
       let counts = await cache.getStats<{ players: number; games: number }>();

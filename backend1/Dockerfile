@@ -1,5 +1,7 @@
 # Game server for the Cloudflare Container (the SPA is served by the Worker's static assets).
-# Redis runs in the same container: it only holds live state (games, queues); accounts and finished games are in Neon.
+# If REDIS_URL is provided (recommended for multi-instance / managed Redis), connects externally;
+# otherwise starts a local Redis 7 daemon inside the container while PostgreSQL `active_games`
+# provides durable active-game recovery across container restarts.
 FROM node:24-alpine
 RUN apk add --no-cache redis
 # Node tries each DNS address for only 250ms by default; too short for far-away Postgres hosts
@@ -11,4 +13,4 @@ COPY src ./src
 RUN mkdir -p /app/data && chown -R node:node /app
 USER node
 EXPOSE 8080
-CMD ["sh", "-c", "redis-server --save '' --appendonly no --daemonize yes && exec node src/index.ts"]
+CMD ["sh", "-c", "if [ -z \"$REDIS_URL\" ]; then redis-server --save '' --appendonly no --daemonize yes; fi && exec node src/index.ts"]

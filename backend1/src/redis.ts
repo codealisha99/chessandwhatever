@@ -1,8 +1,10 @@
 import { randomInt } from "node:crypto";
 import { Redis } from "ioredis";
 import { config } from "./config.ts";
+import type { GameRecord } from "./db.ts";
 import type { GameSnapshot } from "./Game.ts";
 import { log } from "./logger.ts";
+import { metrics } from "./metrics.ts";
 import type { Color } from "./protocol.ts";
 
 /**
@@ -36,10 +38,12 @@ export const K = {
   rate: (bucket: string, id: string) => `${P}rl:${bucket}:${id}`,
   ticket: (t: string) => `${P}ticket:${t}`,
   sessionRevoked: (sid: string) => `${P}sess:rev:${sid}`,
+  userRevoked: (uid: string) => `${P}user:rev:${uid}`,
   oauthState: (s: string) => `${P}oauth:state:${s}`,
   oauthExchange: (hash: string) => `${P}oauth:exchange:${hash}`,
   leaderboardCache: `${P}cache:leaderboard`,
   statsCache: `${P}cache:stats`,
+  dlqGames: `${P}dlq:games`,
 };
 export const CH = {
   user: (uid: string) => `${P}ch:user:${uid}`,
@@ -108,6 +112,10 @@ export async function waitForRedis(): Promise<void> {
   } catch (err) {
     throw new Error(`Cannot reach Redis at ${config.redisUrl} — start it (e.g. \`redis-server\` or \`docker compose up redis\`) or set REDIS_URL. (${(err as Error).message})`);
   }
+}
+
+export function onRedisReady(fn: () => void): void {
+  redis.on("ready", fn);
 }
 
 export async function closeRedis(): Promise<void> {
@@ -180,7 +188,14 @@ export const presence = {
     return ids;
   },
   add: (uid: string) => redis.sadd(K.online(config.instanceId), uid),
+  addMany: async (uids: string[]): Promise<void> => {
+    if (uids.length === 0) return;
+    await redis.sadd(K.online(config.instanceId), ...uids);
+  },
   remove: (uid: string) => redis.srem(K.online(config.instanceId), uid),
+  isSingleInstance(): boolean {
+    return aliveCache !== null && aliveCache.ids.length <= 1 && aliveCache.ids[0] === config.instanceId;
+  },
   async isOnline(uid: string): Promise<boolean> {
     const check = async () => {
       const ids = await presence.aliveInstances();
@@ -286,10 +301,13 @@ export const games = {
   /**
    * Persist the snapshot and fan the event out in one MULTI, so any instance reading the
    * snapshot after receiving the event sees the state that produced it.
+   * Accepts an optional pre-serialized `snapshotJson` to avoid redundant JSON.stringify calls.
    */
-  async commit(s: GameSnapshot, publishes: [channel: string, payload: string][]): Promise<void> {
+  async commit(s: GameSnapshot, publishes: [channel: string, payload: string][], snapshotJson?: string): Promise<void> {
+    const t0 = performance.now();
     const ttl = s.status === "active" ? ACTIVE_GAME_TTL_MS : FINISHED_GAME_TTL_MS;
-    const m = redis.multi().set(K.game(s.id), JSON.stringify(s), "PX", ttl);
+    const raw = snapshotJson ?? JSON.stringify(s);
+    const m = redis.multi().set(K.game(s.id), raw, "PX", ttl);
     if (s.status === "active") {
       m.zadd(K.live, s.white.rating + s.black.rating, s.id);
       m.set(K.userGame(s.white.id), s.id, "PX", ttl).set(K.userGame(s.black.id), s.id, "PX", ttl);
@@ -302,6 +320,7 @@ export const games = {
     if (s.status !== "active") {
       await Promise.all([redis.delIfEquals(K.userGame(s.white.id), s.id), redis.delIfEquals(K.userGame(s.black.id), s.id)]);
     }
+    metrics.observe("redis_op_ms", performance.now() - t0);
   },
 
   liveIds: (limit = 60) => redis.zrevrange(K.live, 0, limit - 1),
@@ -311,7 +330,20 @@ export const games = {
   // ownership lease
   claim: async (gid: string) => (await redis.set(K.owner(gid), config.instanceId, "PX", config.leaseMs, "NX")) === "OK",
   ownerOf: (gid: string) => redis.get(K.owner(gid)),
+  ownersOf: async (gids: string[]): Promise<(string | null)[]> => {
+    if (gids.length === 0) return [];
+    return redis.mget(...gids.map(K.owner));
+  },
   renew: async (gid: string) => (await redis.renewIfEquals(K.owner(gid), config.instanceId, config.leaseMs)) === 1,
+  renewMany: async (gids: string[]): Promise<boolean[]> => {
+    if (gids.length === 0) return [];
+    const pipe = redis.pipeline();
+    for (const gid of gids) {
+      (pipe as unknown as { renewIfEquals: (k: string, v: string, ms: number) => void }).renewIfEquals(K.owner(gid), config.instanceId, config.leaseMs);
+    }
+    const res = (await pipe.exec()) ?? [];
+    return res.map(([err, val]) => !err && val === 1);
+  },
   release: (gid: string) => redis.delIfEquals(K.owner(gid), config.instanceId),
   /** take over from an owner known to be dead, without waiting for its lease to run out */
   steal: async (gid: string, deadOwner: string) =>
@@ -336,12 +368,65 @@ export async function rateLimited(bucket: string, id: string, max: number, windo
   const key = K.rate(bucket, id);
   try {
     const [[, count]] = ((await redis.multi().incr(key).pexpire(key, windowMs, "NX").exec()) ?? [[null, 0]]) as [[unknown, number]];
-    return Number(count) > max;
+    const blocked = Number(count) > max;
+    if (blocked) metrics.inc("rate_limit_triggers_total");
+    return blocked;
   } catch (err) {
     log.warn(`rateLimited(${bucket}) redis error, failing open`, { message: (err as Error).message });
     return false;
   }
 }
+
+// ---------- session revocation cache (ensures instant WS ticket rejection on logout/reset) ----------
+
+const REVOCATION_TTL_SEC = Math.max(120, Math.ceil(config.ticketTtlMs / 1000) + 60);
+
+export const revocation = {
+  async markSessionRevoked(sessionId: string): Promise<void> {
+    await redis.set(K.sessionRevoked(sessionId), "1", "EX", REVOCATION_TTL_SEC).catch(() => undefined);
+  },
+  async markUserRevoked(userId: string): Promise<void> {
+    await redis.set(K.userRevoked(userId), String(Date.now()), "EX", REVOCATION_TTL_SEC).catch(() => undefined);
+  },
+  async isRevoked(sessionId?: string, userId?: string, issuedAt?: number): Promise<boolean> {
+    try {
+      const checks: Promise<string | null>[] = [];
+      if (sessionId) checks.push(redis.get(K.sessionRevoked(sessionId)));
+      if (userId) checks.push(redis.get(K.userRevoked(userId)));
+      const results = await Promise.all(checks);
+      let idx = 0;
+      if (sessionId && results[idx++]) return true;
+      if (userId) {
+        const revAt = results[idx];
+        if (revAt && (!issuedAt || Number(revAt) >= issuedAt)) return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  },
+};
+
+// ---------- finished-game persistence dead-letter queue ----------
+
+export const dlq = {
+  async pushGame(record: GameRecord): Promise<void> {
+    await redis.rpush(K.dlqGames, JSON.stringify(record)).catch((err: Error) => log.error("dlq push failed", err));
+    metrics.inc("dlq_enqueued_total");
+  },
+  async popGame(): Promise<GameRecord | null> {
+    const raw = await redis.lpop(K.dlqGames).catch(() => null);
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as GameRecord;
+    } catch {
+      return null;
+    }
+  },
+  async size(): Promise<number> {
+    return (await redis.llen(K.dlqGames).catch(() => 0)) ?? 0;
+  },
+};
 
 // ---------- query cache with TTL & invalidation ----------
 

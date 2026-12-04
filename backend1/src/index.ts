@@ -1,13 +1,14 @@
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage } from "node:http";
 import { WebSocketServer } from "ws";
 import { verifyToken } from "./auth.ts";
 import { startGuestCleanupScheduler } from "./cleanup.ts";
 import { config } from "./config.ts";
-import { migrate, repo } from "./db.ts";
+import { migrate, repo, type User } from "./db.ts";
 import { GameManager } from "./GameManager.ts";
 import { createHttpHandler } from "./http.ts";
 import { log } from "./logger.ts";
-import { closeRedis, redis, K, waitForRedis } from "./redis.ts";
+import { metrics } from "./metrics.ts";
+import { closeRedis, K, rateLimited, redis, revocation, waitForRedis } from "./redis.ts";
 
 const HEARTBEAT_MS = 25_000;
 
@@ -15,16 +16,31 @@ const manager = new GameManager();
 const server = createServer(createHttpHandler(manager));
 const wss = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 });
 
-// Authenticate before accepting the upgrade so anonymous sockets never reach the game layer.
+function clientIp(req: IncomingMessage): string {
+  const fwd = req.headers["x-forwarded-for"];
+  const first = (Array.isArray(fwd) ? fwd[0] : fwd)?.split(",")[0]?.trim();
+  return (config.trustProxy && first) || req.socket.remoteAddress || "unknown";
+}
+
+function rejectUpgrade(socket: { write: (s: string) => void; destroy: () => void }, status: number, text: string): void {
+  socket.write(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\n\r\n`);
+  socket.destroy();
+}
+
+// Authenticate and enforce connection limits before accepting the upgrade so anonymous or abusive sockets never reach the game layer.
 server.on("upgrade", async (req, socket, head) => {
+  const upgradeStart = performance.now();
   const url = new URL(req.url ?? "/", "http://localhost");
   if (url.pathname !== "/ws") {
-    socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
-    socket.destroy();
-    return;
+    return rejectUpgrade(socket, 404, "Not Found");
   }
 
-  let authContext: { userId: string; sessionId?: string } | null = null;
+  const ip = clientIp(req);
+  if (await rateLimited("ws-ip", ip, config.wsUpgradeRateMaxPerIp, config.wsUpgradeRateWindowMs)) {
+    return rejectUpgrade(socket, 429, "Too Many Requests");
+  }
+
+  let authContext: { userId: string; sessionId?: string; user?: User; issuedAt?: number } | null = null;
   const ticket = url.searchParams.get("ticket");
   if (ticket) {
     const raw = await redis.getdel(K.ticket(ticket)).catch(() => null);
@@ -34,6 +50,8 @@ server.on("upgrade", async (req, socket, head) => {
       } catch {
         authContext = null;
       }
+    } else {
+      metrics.inc("ticket_replay_attempts_total");
     }
   } else {
     // Backward-compatibility token fallback
@@ -44,26 +62,53 @@ server.on("upgrade", async (req, socket, head) => {
   }
 
   if (!authContext || !authContext.userId) {
-    socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
-    socket.destroy();
-    return;
+    metrics.inc("auth_failures_total");
+    return rejectUpgrade(socket, 401, "Unauthorized");
   }
 
-  if (authContext.sessionId) {
-    const revoked = await redis.get(K.sessionRevoked(authContext.sessionId)).catch(() => null);
-    if (revoked || !(await repo.isSessionActive(authContext.sessionId).catch(() => false))) {
-      socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
-      socket.destroy();
-      return;
+  let user: User | null = authContext.user ?? null;
+
+  if (ticket && user) {
+    // Zero-DB fast path: ticket was issued after DB auth within the last 30s; verify instant Redis revocation!
+    if (await revocation.isRevoked(authContext.sessionId, authContext.userId, authContext.issuedAt)) {
+      metrics.inc("auth_failures_total");
+      return rejectUpgrade(socket, 401, "Unauthorized");
+    }
+  } else {
+    // Legacy token or ticket without embedded user: verify session & user against PostgreSQL
+    if (authContext.sessionId) {
+      const revoked = await revocation.isRevoked(authContext.sessionId, authContext.userId);
+      if (revoked) {
+        metrics.inc("auth_failures_total");
+        return rejectUpgrade(socket, 401, "Unauthorized");
+      }
+      const row = await repo.findUserWithSession(authContext.userId, authContext.sessionId).catch(() => null);
+      if (!row || row.session.revokedAt !== null || row.session.expiresAt <= Date.now()) {
+        metrics.inc("auth_failures_total");
+        return rejectUpgrade(socket, 401, "Unauthorized");
+      }
+      user = row.user;
+    } else {
+      user = await repo.findUserById(authContext.userId).catch(() => null);
+      if (!user) {
+        metrics.inc("auth_failures_total");
+        return rejectUpgrade(socket, 401, "Unauthorized");
+      }
     }
   }
 
-  const user = await repo.findUserById(authContext.userId).catch(() => null);
-  if (!user) {
-    socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
-    socket.destroy();
-    return;
+  if (await rateLimited("ws-user", user.id, config.wsUpgradeRateMaxPerUser, config.wsUpgradeRateWindowMs)) {
+    return rejectUpgrade(socket, 429, "Too Many Requests");
   }
+
+  const admission = manager.checkConnectionLimits(user.id, ip);
+  if (!admission.ok) {
+    return rejectUpgrade(socket, admission.status, admission.status === 429 ? "Too Many Requests" : "Service Unavailable");
+  }
+
+  const finalUser = user;
+  const finalSessionId = authContext.sessionId;
+  metrics.observe("ws_upgrade_ms", performance.now() - upgradeStart);
 
   wss.handleUpgrade(req, socket, head, (ws) => {
     const alive = { value: true };
@@ -75,7 +120,7 @@ server.on("upgrade", async (req, socket, head) => {
     }, HEARTBEAT_MS);
     ws.on("close", () => clearInterval(beat));
     ws.on("error", (err) => log.warn("socket error", { message: err.message }));
-    manager.connect(ws, authContext.userId, authContext.sessionId);
+    manager.connect(ws, finalUser, finalSessionId, ip);
   });
 });
 
@@ -92,14 +137,16 @@ try {
   log.error((err as Error).message);
   process.exit(1);
 }
-server.listen({ port: config.port, host: "0.0.0.0" }, () => log.info(`chess server on http://0.0.0.0:${config.port}`, { instance: config.instanceId }));
+server.listen({ port: config.port, host: "0.0.0.0" }, () =>
+  log.info(`chess server on http://0.0.0.0:${config.port}`, { instance: config.instanceId, durableMoves: config.durableMoves }),
+);
 
 let stopping = false;
 async function shutdown(signal: string): Promise<void> {
   if (stopping) return;
   stopping = true;
-  log.info(`${signal} received, handing games to the cluster and shutting down`);
-  setTimeout(() => process.exit(0), 5000).unref();
+  log.info(`${signal} received, draining connections and checkpointing active games`);
+  setTimeout(() => process.exit(0), 8000).unref();
   server.close();
   await manager.shutdown().catch((err) => log.error("shutdown failed", err));
   wss.close();

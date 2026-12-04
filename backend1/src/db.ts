@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { config } from "./config.ts";
 import { log } from "./logger.ts";
+import { metrics } from "./metrics.ts";
 import { retry } from "./retry.ts";
 
 export interface User {
@@ -77,7 +78,7 @@ export interface GameRecord {
 // Neon (or any Postgres). One pool per instance; every instance shares the same database.
 export const pool = new pg.Pool({
   connectionString: config.databaseUrl,
-  max: 10,
+  max: config.pgPoolMax,
   idleTimeoutMillis: 30_000,
   // Neon scales idle databases to zero; the first connection can take a few seconds to wake it
   connectionTimeoutMillis: 20_000,
@@ -160,6 +161,19 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS games_white ON games (white_id, ended_at DESC);
   CREATE INDEX IF NOT EXISTS games_black ON games (black_id, ended_at DESC);
+
+  CREATE TABLE IF NOT EXISTS active_games (
+    id TEXT PRIMARY KEY,
+    white_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    black_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    version INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'active',
+    snapshot JSONB NOT NULL,
+    updated_at BIGINT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS active_games_white ON active_games (white_id) WHERE status = 'active';
+  CREATE INDEX IF NOT EXISTS active_games_black ON active_games (black_id) WHERE status = 'active';
+  CREATE INDEX IF NOT EXISTS active_games_updated ON active_games (updated_at);
 `;
 
 /** Idempotent schema setup, retried while the database wakes up or the network settles. */
@@ -248,7 +262,9 @@ const GAME_SELECT = `
   FROM games g JOIN users w ON w.id = g.white_id JOIN users b ON b.id = g.black_id`;
 
 async function one(sql: string, params: unknown[]): Promise<Row | null> {
+  const t0 = performance.now();
   const { rows } = await pool.query(sql, params);
+  metrics.observe("pg_query_ms", performance.now() - t0);
   return (rows[0] as Row | undefined) ?? null;
 }
 
@@ -256,6 +272,31 @@ export const repo = {
   async findUserById(id: string): Promise<User | null> {
     const r = await one(`SELECT ${USER_COLS} FROM users WHERE id = $1`, [id]);
     return r ? toUser(r) : null;
+  },
+  /** Single indexed JOIN replacing 3 sequential queries (findUserById + isSessionActive + findSession). */
+  async findUserWithSession(userId: string, sessionId: string): Promise<{ user: User; session: Session } | null> {
+    const r = await one(
+      `SELECT u.id, u.username, u.email, COALESCE(u.email_verified, false) AS email_verified,
+              u.rating, u.games, u.wins, u.losses, u.draws, u.is_guest, u.created_at,
+              s.id AS s_id, s.user_id AS s_user_id, s.created_at AS s_created_at,
+              s.expires_at AS s_expires_at, s.revoked_at AS s_revoked_at,
+              s.ip AS s_ip, s.user_agent AS s_user_agent
+       FROM users u
+       JOIN sessions s ON s.user_id = u.id
+       WHERE u.id = $1 AND s.id = $2`,
+      [userId, sessionId],
+    );
+    if (!r) return null;
+    const session: Session = {
+      id: r.s_id as string,
+      userId: r.s_user_id as string,
+      createdAt: Number(r.s_created_at),
+      expiresAt: Number(r.s_expires_at),
+      revokedAt: r.s_revoked_at ? Number(r.s_revoked_at) : null,
+      ip: (r.s_ip as string | null) ?? null,
+      userAgent: (r.s_user_agent as string | null) ?? null,
+    };
+    return { user: toUser(r), session };
   },
   async findUserByName(username: string): Promise<User | null> {
     const r = await one(`SELECT ${USER_COLS} FROM users WHERE lower(username) = lower($1)`, [username]);
@@ -335,6 +376,7 @@ export const repo = {
         wins = wins + $2, losses = losses + $3, draws = draws + $4 WHERE id = $5`;
       await client.query(apply, [g.whiteDelta, ...outcome(score), g.whiteId]);
       await client.query(apply, [g.blackDelta, ...outcome(1 - score), g.blackId]);
+      await client.query(`DELETE FROM active_games WHERE id = $1`, [g.id]);
       await client.query("COMMIT");
       return true;
     } catch (err) {
@@ -544,8 +586,74 @@ export const repo = {
       client.release();
     }
   },
+  /**
+   * Optimistically persists an active game snapshot to PostgreSQL.
+   * Uses monotonic version comparison (`active_games.version < EXCLUDED.version`) so stale writers
+   * can never overwrite newer accepted state. Returns true if committed or already up-to-date.
+   */
+  async commitActiveGame(
+    id: string,
+    whiteId: string,
+    blackId: string,
+    version: number,
+    status: string,
+    snapshotJson: string,
+  ): Promise<boolean> {
+    const t0 = performance.now();
+    const res = await pool.query(
+      `INSERT INTO active_games (id, white_id, black_id, version, status, snapshot, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
+       ON CONFLICT (id) DO UPDATE
+         SET version = EXCLUDED.version,
+             status = EXCLUDED.status,
+             snapshot = EXCLUDED.snapshot,
+             updated_at = EXCLUDED.updated_at
+       WHERE active_games.version < EXCLUDED.version
+       RETURNING version`,
+      [id, whiteId, blackId, version, status, snapshotJson, Date.now()],
+    );
+    metrics.observe("pg_query_ms", performance.now() - t0);
+    return (res.rowCount ?? 0) > 0;
+  },
+  async loadActiveGames<T>(maxAgeMs = 6 * 3600_000): Promise<T[]> {
+    const t0 = performance.now();
+    const { rows } = await pool.query(
+      `SELECT snapshot FROM active_games WHERE status = 'active' AND updated_at > $1 ORDER BY updated_at DESC LIMIT 500`,
+      [Date.now() - maxAgeMs],
+    );
+    metrics.observe("pg_query_ms", performance.now() - t0);
+    return rows.map((r) => r.snapshot as T);
+  },
+  async findActiveGameById<T>(id: string): Promise<T | null> {
+    const r = await one(`SELECT snapshot FROM active_games WHERE id = $1`, [id]);
+    return r ? (r.snapshot as T) : null;
+  },
+  async findActiveGameForUser<T>(userId: string): Promise<T | null> {
+    const r = await one(
+      `SELECT snapshot FROM active_games
+       WHERE status = 'active' AND (white_id = $1 OR black_id = $1)
+       ORDER BY updated_at DESC LIMIT 1`,
+      [userId],
+    );
+    return r ? (r.snapshot as T) : null;
+  },
+  async deleteActiveGame(id: string): Promise<void> {
+    const t0 = performance.now();
+    await pool.query(`DELETE FROM active_games WHERE id = $1`, [id]);
+    metrics.observe("pg_query_ms", performance.now() - t0);
+  },
   async ping(): Promise<void> {
+    const t0 = performance.now();
     await pool.query("SELECT 1");
+    metrics.observe("pg_query_ms", performance.now() - t0);
+  },
+  poolStats() {
+    return {
+      total: pool.totalCount,
+      idle: pool.idleCount,
+      waiting: pool.waitingCount,
+      max: config.pgPoolMax,
+    };
   },
   close(): Promise<void> {
     return pool.end();

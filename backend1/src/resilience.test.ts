@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { after, mock, test } from "node:test";
 import { Game } from "./Game.ts";
-import { parseTimeControl, TIME_CONTROLS } from "./protocol.ts";
+import { metrics } from "./metrics.ts";
+import { parseClientMessage, parseTimeControl, TIME_CONTROLS } from "./protocol.ts";
 import { closeRedis, rateLimited, redis } from "./redis.ts";
 
 after(async () => {
@@ -75,4 +76,52 @@ test("rateLimited fails open gracefully when Redis throws an error", async () =>
   } finally {
     redis.multi = originalMulti;
   }
+});
+
+test("stageMove rollback restores exact board, FEN, clocks, and version on persistence failure", () => {
+  const white = { id: "w1", username: "white", rating: 1200, games: 0 };
+  const black = { id: "b1", username: "black", rating: 1200, games: 0 };
+  const emitted: object[] = [];
+  const game = new Game({ white, black, tc: parseTimeControl("5+0")! }, (m) => emitted.push(m), () => undefined);
+  game.start();
+  const initialSnap = game.snapshot();
+  emitted.length = 0;
+
+  const staged = game.stageMove("w1", { from: "e2", to: "e4" }, "cid-1");
+  assert.equal(staged.kind, "staged");
+  assert.equal(staged.version, 1);
+  assert.equal(emitted.length, 0, "staged move must not emit before finalize()");
+
+  // Simulate durable PostgreSQL commit failure -> rollback
+  staged.rollback();
+  assert.equal(game.moves.length, 0);
+  assert.equal(game.version, initialSnap.version);
+  assert.equal(game.snapshot().fen, initialSnap.fen);
+  assert.equal(game.remaining("white"), initialSnap.clocks.white);
+  assert.equal(emitted.length, 0);
+
+  // Subsequent retry with same clientMoveId succeeds once DB recovers
+  const retryStaged = game.stageMove("w1", { from: "e2", to: "e4" }, "cid-1");
+  assert.equal(retryStaged.kind, "staged");
+  retryStaged.finalize();
+  assert.equal(game.moves.length, 1);
+  assert.equal(emitted.length, 1);
+
+  // Replaying same clientMoveId returns idempotent duplicate without adding a second ply
+  const dup = game.stageMove("w1", { from: "e2", to: "e4" }, "cid-1");
+  assert.equal(dup.kind, "duplicate");
+  assert.equal(game.moves.length, 1);
+  game.dispose();
+});
+
+test("parseClientMessage accepts optional clientMoveId and metrics exports Prometheus text", () => {
+  const parsed = parseClientMessage(JSON.stringify({ type: "move", gameId: "g1", move: { from: "e2", to: "e4" }, clientMoveId: "req-123" }));
+  assert.deepEqual(parsed, { type: "move", gameId: "g1", move: { from: "e2", to: "e4" }, clientMoveId: "req-123" });
+
+  metrics.observe("move_validation_ms", 0.05);
+  metrics.inc("moves_accepted_total", 1);
+  const prom = metrics.toPrometheus({ ws_connections_active: 10 });
+  assert.match(prom, /gambit_ws_connections_active 10/);
+  assert.match(prom, /gambit_moves_accepted_total/);
+  assert.match(prom, /gambit_move_validation_ms_p95/);
 });

@@ -31,7 +31,7 @@ export type ClientMessage =
   | { type: "create_room"; tc: string; color: Color | "random" }
   | { type: "join_room"; code: string }
   | { type: "cancel_room" }
-  | { type: "move"; gameId: string; move: MoveInput }
+  | { type: "move"; gameId: string; move: MoveInput; clientMoveId?: string }
   | { type: "resign"; gameId: string }
   | { type: "abort"; gameId: string }
   | { type: "draw_offer"; gameId: string }
@@ -86,7 +86,10 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       if (promo !== undefined && !["q", "r", "b", "n"].includes(promo as string)) return null;
       const move: MoveInput = { from: mv.from, to: mv.to };
       if (promo) move.promotion = promo as MoveInput["promotion"] & string;
-      return { type: "move", gameId: gameId as string, move };
+      const clientMoveId = typeof m.clientMoveId === "string" && m.clientMoveId.length > 0 && m.clientMoveId.length <= 64 ? m.clientMoveId : undefined;
+      return clientMoveId
+        ? { type: "move", gameId: gameId as string, move, clientMoveId }
+        : { type: "move", gameId: gameId as string, move };
     }
     case "resign":
     case "abort":
