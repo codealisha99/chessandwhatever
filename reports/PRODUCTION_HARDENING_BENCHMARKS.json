@@ -1,0 +1,3748 @@
+{
+  "schemaVersion": "1.0.0",
+  "generatedAt": "2026-12-04T12:56:39.553Z",
+  "commits": {
+    "baseline": "pre-3d40d73",
+    "hardening": "3d40d73",
+    "liveWanRaceFix": "4340b32"
+  },
+  "productionEndpoints": {
+    "frontend": "https://gambit-mocha.vercel.app",
+    "worker": "https://chessandwhatever.codealisha99.workers.dev",
+    "verifiedLiveContainerInstance": "94cbd0bdcd7539050705077ecfa8f25adb1ec07963ec6b0c057bab35037d083-1-d4e941"
+  },
+  "acceptanceCriteriaScorecard": {
+    "zeroLostAcceptedMovesOnContainerAndRedisCrash": {
+      "status": "PASS",
+      "evidence": "Staging Fault 2 (Node SIGKILL + simultaneous ephemeral Redis wipe): 0 lost moves, 697.9 ms full recovery, exact 3-ply resync + ply 4 continued."
+    },
+    "zeroInvalidOrDuplicateMovesUnderConcurrency": {
+      "status": "PASS",
+      "evidence": "Security & consistency suite Check 5-6 (13 concurrent conflicting/replayed moves -> 1 accepted ply, 0 duplicates, 12 rejected) + unit tests for stageMove rollback & clientMoveId idempotency."
+    },
+    "securityAndAbuseControlsEnforced": {
+      "status": "PASS",
+      "evidence": "13/13 PASS under strict production defaults (up from 11/13): POST /api/auth/ticket 429 rate-limited (19x200, 16x429), MAX_WS_PER_USER=5 enforced (5 open, 5 rejected), instant Redis session revocation, single-use GETDEL tickets, live 401/401/403 spot checks."
+    },
+    "authAndWsUpgradeLatencyReduced": {
+      "status": "PASS",
+      "evidence": "Live production WS upgrade server time reduced from ~450 ms (3 DB queries) to 0.93 ms p50 / 1.44 ms p95 (-99.7%); live end-to-end WS connect dropped 535.40 ms -> 187.11 ms p50 (-65.1%) and 608.05 ms -> 228.61 ms p95 (-62.4%); live POST /api/auth/ticket dropped 1000.26 ms -> 653.17 ms p50 (-34.7%)."
+    },
+    "dependencyAwareHealthAndMetricsObservability": {
+      "status": "PASS",
+      "evidence": "/health and /api/health verify Redis + Postgres + ready + instances>=1 and return 503 when degraded; GET /api/metrics live in JSON and Prometheus formats with zero PII."
+    },
+    "productionFunctionalVerification": {
+      "status": "PASS",
+      "evidence": "connectivity_timecontrols.test.mjs 9/9 PASS on live rotated container (...-d4e941) across Bullet 1+0/2+1, Blitz 3+0/3+2/5+0, Rapid 10+0/15+10, Classical 30+0, disconnect/reconnect resync, and concurrent matchmaking; guest_mode_auth.test.mjs 4/4 PASS."
+    },
+    "constrainedContainerThroughputAndLatency": {
+      "status": "PARTIAL_INFRA_TIER_BOUND",
+      "evidence": "0.25 vCPU (basic) tier hits 100% CPU quota (24.94% of 1 core, client p95 1613-2007 ms under burst); upgrading CONTAINER_INSTANCE to 1 vCPU / 2 GiB (standard-2) improves 50-conn p95 27x (1613.91 -> 59.37 ms) and 100-conn throughput 38x (210 -> 7990.9 msg/s) with server /api/metrics max move_delivery_ms=295 ms across 7,600 durable moves. Live WAN durable move commit adds ~150 ms cross-region Neon RTT until Neon & DO are co-located."
+    }
+  },
+  "baseline": {
+    "microLatency": {
+      "testName": "micro_latency_breakdown",
+      "timestamp": "2026-12-04T06:24:04.957Z",
+      "environment": "local-staging-docker-redis7-postgres17",
+      "moveValidationMs": {
+        "count": 1000,
+        "min": 0.03,
+        "avg": 0.05,
+        "p50": 0.04,
+        "p95": 0.1,
+        "p99": 0.18,
+        "max": 0.7
+      },
+      "redis": {
+        "pingMs": {
+          "count": 1000,
+          "min": 0.15,
+          "avg": 0.2,
+          "p50": 0.18,
+          "p95": 0.28,
+          "p99": 0.45,
+          "max": 4.05
+        },
+        "setSnapshotMs": {
+          "count": 1000,
+          "min": 0.16,
+          "avg": 0.2,
+          "p50": 0.19,
+          "p95": 0.28,
+          "p99": 0.45,
+          "max": 1.57
+        },
+        "getSnapshotMs": {
+          "count": 1000,
+          "min": 0.16,
+          "avg": 0.21,
+          "p50": 0.19,
+          "p95": 0.28,
+          "p99": 0.45,
+          "max": 1.2
+        },
+        "commitMultiMs": {
+          "count": 1000,
+          "min": 0.18,
+          "avg": 0.24,
+          "p50": 0.22,
+          "p95": 0.36,
+          "p99": 0.52,
+          "max": 0.97
+        }
+      },
+      "postgres": {
+        "findUserByIdMs": {
+          "count": 300,
+          "min": 0.2,
+          "avg": 0.25,
+          "p50": 0.23,
+          "p95": 0.33,
+          "p99": 0.62,
+          "max": 1.7
+        },
+        "isSessionActiveMs": {
+          "count": 300,
+          "min": 0.2,
+          "avg": 0.25,
+          "p50": 0.23,
+          "p95": 0.4,
+          "p99": 0.56,
+          "max": 0.72
+        },
+        "saveFinishedGameTxMs": {
+          "count": 100,
+          "min": 1.07,
+          "avg": 1.27,
+          "p50": 1.21,
+          "p95": 1.63,
+          "p99": 1.79,
+          "max": 2.15
+        }
+      },
+      "websocketAndGame": {
+        "ticketIssuanceMs": {
+          "count": 42,
+          "min": 1.43,
+          "avg": 2.98,
+          "p50": 2.61,
+          "p95": 3.32,
+          "p99": 17.45,
+          "max": 17.45
+        },
+        "wsConnectMs": {
+          "count": 42,
+          "min": 1.14,
+          "avg": 1.48,
+          "p50": 1.28,
+          "p95": 2.77,
+          "p99": 3.59,
+          "max": 3.59
+        },
+        "wsPingPongRttMs": {
+          "count": 50,
+          "min": 0.26,
+          "avg": 0.69,
+          "p50": 0.64,
+          "p95": 1.24,
+          "p99": 1.73,
+          "max": 1.73
+        },
+        "gameInitMs": {
+          "count": 10,
+          "min": 8.3,
+          "avg": 11.28,
+          "p50": 9.88,
+          "p95": 20.8,
+          "p99": 20.8,
+          "max": 20.8
+        },
+        "moveSenderAckMs": {
+          "count": 160,
+          "min": 0.71,
+          "avg": 2.82,
+          "p50": 2.88,
+          "p95": 3.75,
+          "p99": 4.94,
+          "max": 6.1
+        },
+        "moveOpponentDeliveryMs": {
+          "count": 160,
+          "min": 0.73,
+          "avg": 2.81,
+          "p50": 2.91,
+          "p95": 3.63,
+          "p99": 5.05,
+          "max": 6.01
+        }
+      }
+    },
+    "scalabilityHostUnconstrained": {
+      "testName": "progressive_scalability_benchmark",
+      "timestamp": "2026-12-04T06:25:28.004Z",
+      "environment": "local-staging-node24-redis7-postgres17",
+      "stages": [
+        {
+          "targetConnections": 50,
+          "targetGames": 25,
+          "successfulConnections": 50,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 50,
+          "activeGamesCreated": 25,
+          "completedGames": 25,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 275,
+          "totalMessagesReceived": 575,
+          "totalMessagesProcessed": 850,
+          "messagesPerSecOverall": 8079.4,
+          "messagesPerSecGameplayPhase": 14835.6,
+          "stageDurationSec": 0.11,
+          "gameplayDurationSec": 0.04,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 50,
+              "min": 37.15,
+              "avg": 38.85,
+              "p50": 38.75,
+              "p95": 39.61,
+              "p99": 46.99,
+              "max": 46.99
+            },
+            "gameInitMs": {
+              "count": 50,
+              "min": 8.55,
+              "avg": 11.19,
+              "p50": 10.91,
+              "p95": 12.8,
+              "p99": 12.93,
+              "max": 12.93
+            },
+            "moveSenderAckMs": {
+              "count": 200,
+              "min": 2.27,
+              "avg": 3.61,
+              "p50": 3.27,
+              "p95": 5.09,
+              "p99": 7.76,
+              "max": 7.79
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 200,
+              "min": 2.21,
+              "avg": 3.61,
+              "p50": 3.27,
+              "p95": 5.09,
+              "p99": 7.75,
+              "max": 7.78
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 2,
+              "min": 0,
+              "avg": 6.6,
+              "p50": 0,
+              "p95": 13.2,
+              "p99": 13.2,
+              "max": 13.2
+            },
+            "serverRssMb": {
+              "count": 2,
+              "min": 115.3,
+              "avg": 121.4,
+              "p50": 115.3,
+              "p95": 127.5,
+              "p99": 127.5,
+              "max": 127.5
+            },
+            "redisUsedMemoryMb": {
+              "count": 2,
+              "min": 1.68,
+              "avg": 1.72,
+              "p50": 1.68,
+              "p95": 1.76,
+              "p99": 1.76,
+              "max": 1.76
+            },
+            "redisOpsPerSec": {
+              "count": 2,
+              "min": 2,
+              "avg": 1280.5,
+              "p50": 2,
+              "p95": 2559,
+              "p99": 2559,
+              "max": 2559
+            }
+          }
+        },
+        {
+          "targetConnections": 100,
+          "targetGames": 50,
+          "successfulConnections": 100,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 100,
+          "activeGamesCreated": 50,
+          "completedGames": 50,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 550,
+          "totalMessagesReceived": 1148,
+          "totalMessagesProcessed": 1698,
+          "messagesPerSecOverall": 10173,
+          "messagesPerSecGameplayPhase": 15404.2,
+          "stageDurationSec": 0.17,
+          "gameplayDurationSec": 0.08,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 100,
+              "min": 15.81,
+              "avg": 25.66,
+              "p50": 23.03,
+              "p95": 34.2,
+              "p99": 34.49,
+              "max": 34.57
+            },
+            "gameInitMs": {
+              "count": 100,
+              "min": 10.88,
+              "avg": 20.65,
+              "p50": 21.52,
+              "p95": 27.11,
+              "p99": 27.27,
+              "max": 27.27
+            },
+            "moveSenderAckMs": {
+              "count": 400,
+              "min": 3.95,
+              "avg": 6.43,
+              "p50": 6.47,
+              "p95": 8.93,
+              "p99": 13.97,
+              "max": 16.92
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 400,
+              "min": 3.95,
+              "avg": 6.43,
+              "p50": 6.47,
+              "p95": 8.95,
+              "p99": 13.97,
+              "max": 16.88
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 2,
+              "min": 0.3,
+              "avg": 10.4,
+              "p50": 0.3,
+              "p95": 20.5,
+              "p99": 20.5,
+              "max": 20.5
+            },
+            "serverRssMb": {
+              "count": 2,
+              "min": 127.5,
+              "avg": 142.45,
+              "p50": 127.5,
+              "p95": 157.4,
+              "p99": 157.4,
+              "max": 157.4
+            },
+            "redisUsedMemoryMb": {
+              "count": 2,
+              "min": 1.73,
+              "avg": 1.78,
+              "p50": 1.73,
+              "p95": 1.83,
+              "p99": 1.83,
+              "max": 1.83
+            },
+            "redisOpsPerSec": {
+              "count": 2,
+              "min": 67,
+              "avg": 2665,
+              "p50": 67,
+              "p95": 5263,
+              "p99": 5263,
+              "max": 5263
+            }
+          }
+        },
+        {
+          "targetConnections": 250,
+          "targetGames": 125,
+          "successfulConnections": 250,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 250,
+          "activeGamesCreated": 125,
+          "completedGames": 125,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 1375,
+          "totalMessagesReceived": 2858,
+          "totalMessagesProcessed": 4233,
+          "messagesPerSecOverall": 11352.7,
+          "messagesPerSecGameplayPhase": 17255.1,
+          "stageDurationSec": 0.37,
+          "gameplayDurationSec": 0.17,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 250,
+              "min": 16.28,
+              "avg": 25.45,
+              "p50": 24.25,
+              "p95": 35.54,
+              "p99": 36.59,
+              "max": 36.96
+            },
+            "gameInitMs": {
+              "count": 250,
+              "min": 18.32,
+              "avg": 33.91,
+              "p50": 33.89,
+              "p95": 46.3,
+              "p99": 46.62,
+              "max": 46.77
+            },
+            "moveSenderAckMs": {
+              "count": 1000,
+              "min": 5.94,
+              "avg": 14.61,
+              "p50": 14.46,
+              "p95": 20.98,
+              "p99": 21.01,
+              "max": 21.08
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 1000,
+              "min": 5.97,
+              "avg": 14.61,
+              "p50": 14.46,
+              "p95": 20.99,
+              "p99": 21.01,
+              "max": 21.09
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 2,
+              "min": 0,
+              "avg": 37.65,
+              "p50": 0,
+              "p95": 75.3,
+              "p99": 75.3,
+              "max": 75.3
+            },
+            "serverRssMb": {
+              "count": 2,
+              "min": 157.4,
+              "avg": 204.4,
+              "p50": 157.4,
+              "p95": 251.4,
+              "p99": 251.4,
+              "max": 251.4
+            },
+            "redisUsedMemoryMb": {
+              "count": 2,
+              "min": 1.83,
+              "avg": 1.93,
+              "p50": 1.83,
+              "p95": 2.03,
+              "p99": 2.03,
+              "max": 2.03
+            },
+            "redisOpsPerSec": {
+              "count": 2,
+              "min": 0,
+              "avg": 6418,
+              "p50": 0,
+              "p95": 12836,
+              "p99": 12836,
+              "max": 12836
+            }
+          }
+        },
+        {
+          "targetConnections": 500,
+          "targetGames": 250,
+          "successfulConnections": 500,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 500,
+          "activeGamesCreated": 250,
+          "completedGames": 250,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 2750,
+          "totalMessagesReceived": 5734,
+          "totalMessagesProcessed": 8484,
+          "messagesPerSecOverall": 13173.6,
+          "messagesPerSecGameplayPhase": 18658,
+          "stageDurationSec": 0.64,
+          "gameplayDurationSec": 0.32,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 500,
+              "min": 12.95,
+              "avg": 19.44,
+              "p50": 19.69,
+              "p95": 25.15,
+              "p99": 26.38,
+              "max": 26.76
+            },
+            "gameInitMs": {
+              "count": 500,
+              "min": 27.28,
+              "avg": 55.92,
+              "p50": 56.82,
+              "p95": 80.61,
+              "p99": 82.71,
+              "max": 83.9
+            },
+            "moveSenderAckMs": {
+              "count": 2000,
+              "min": 8.28,
+              "avg": 27.95,
+              "p50": 27.8,
+              "p95": 40.52,
+              "p99": 40.63,
+              "max": 55.67
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 2000,
+              "min": 8.3,
+              "avg": 27.95,
+              "p50": 27.81,
+              "p95": 40.52,
+              "p99": 40.62,
+              "max": 55.66
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 3,
+              "min": 0.7,
+              "avg": 45.83,
+              "p50": 43.4,
+              "p95": 93.4,
+              "p99": 93.4,
+              "max": 93.4
+            },
+            "serverRssMb": {
+              "count": 3,
+              "min": 251.4,
+              "avg": 263.33,
+              "p50": 261.8,
+              "p95": 276.8,
+              "p99": 276.8,
+              "max": 276.8
+            },
+            "redisUsedMemoryMb": {
+              "count": 3,
+              "min": 2.01,
+              "avg": 2.32,
+              "p50": 2.4,
+              "p95": 2.56,
+              "p99": 2.56,
+              "max": 2.56
+            },
+            "redisOpsPerSec": {
+              "count": 3,
+              "min": 374,
+              "avg": 14271,
+              "p50": 16528,
+              "p95": 25911,
+              "p99": 25911,
+              "max": 25911
+            }
+          }
+        },
+        {
+          "targetConnections": 1000,
+          "targetGames": 500,
+          "successfulConnections": 1000,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 1000,
+          "activeGamesCreated": 500,
+          "completedGames": 500,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 5500,
+          "totalMessagesReceived": 11476,
+          "totalMessagesProcessed": 16976,
+          "messagesPerSecOverall": 13368.9,
+          "messagesPerSecGameplayPhase": 18874,
+          "stageDurationSec": 1.27,
+          "gameplayDurationSec": 0.64,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 1000,
+              "min": 12.72,
+              "avg": 19.35,
+              "p50": 19.61,
+              "p95": 23.32,
+              "p99": 29.1,
+              "max": 30.03
+            },
+            "gameInitMs": {
+              "count": 1000,
+              "min": 50.43,
+              "avg": 108.61,
+              "p50": 107.2,
+              "p95": 162.83,
+              "p99": 165.85,
+              "max": 166.31
+            },
+            "moveSenderAckMs": {
+              "count": 4000,
+              "min": 6.73,
+              "avg": 55.82,
+              "p50": 56.73,
+              "p95": 76.4,
+              "p99": 76.56,
+              "max": 76.57
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 4000,
+              "min": 6.75,
+              "avg": 55.82,
+              "p50": 56.73,
+              "p95": 76.39,
+              "p99": 76.55,
+              "max": 76.57
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 4,
+              "min": 0,
+              "avg": 68.75,
+              "p50": 71.9,
+              "p95": 107,
+              "p99": 107,
+              "max": 107
+            },
+            "serverRssMb": {
+              "count": 4,
+              "min": 276.8,
+              "avg": 287,
+              "p50": 280.4,
+              "p95": 305.7,
+              "p99": 305.7,
+              "max": 305.7
+            },
+            "redisUsedMemoryMb": {
+              "count": 4,
+              "min": 2.37,
+              "avg": 2.92,
+              "p50": 2.67,
+              "p95": 3.48,
+              "p99": 3.48,
+              "max": 3.48
+            },
+            "redisOpsPerSec": {
+              "count": 4,
+              "min": 0,
+              "avg": 24274.75,
+              "p50": 9180,
+              "p95": 51585,
+              "p99": 51585,
+              "max": 51585
+            }
+          }
+        },
+        {
+          "targetConnections": 1200,
+          "targetGames": 600,
+          "successfulConnections": 1200,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 1200,
+          "activeGamesCreated": 600,
+          "completedGames": 600,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 6600,
+          "totalMessagesReceived": 13776,
+          "totalMessagesProcessed": 20376,
+          "messagesPerSecOverall": 14011.7,
+          "messagesPerSecGameplayPhase": 19678.8,
+          "stageDurationSec": 1.45,
+          "gameplayDurationSec": 0.73,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 1200,
+              "min": 12.01,
+              "avg": 18,
+              "p50": 18.48,
+              "p95": 22.64,
+              "p99": 24.6,
+              "max": 25.46
+            },
+            "gameInitMs": {
+              "count": 1200,
+              "min": 56.3,
+              "avg": 127.38,
+              "p50": 126.02,
+              "p95": 190.51,
+              "p99": 195.31,
+              "max": 195.85
+            },
+            "moveSenderAckMs": {
+              "count": 4800,
+              "min": 8.6,
+              "avg": 62.31,
+              "p50": 64.57,
+              "p95": 70.66,
+              "p99": 96.38,
+              "max": 96.48
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 4800,
+              "min": 8.63,
+              "avg": 62.31,
+              "p50": 64.57,
+              "p95": 70.67,
+              "p99": 96.38,
+              "max": 96.48
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 5,
+              "min": 0.5,
+              "avg": 60.22,
+              "p50": 62.5,
+              "p95": 106.3,
+              "p99": 106.3,
+              "max": 106.3
+            },
+            "serverRssMb": {
+              "count": 5,
+              "min": 305.8,
+              "avg": 325.7,
+              "p50": 309.6,
+              "p95": 352.6,
+              "p99": 352.6,
+              "max": 352.6
+            },
+            "redisUsedMemoryMb": {
+              "count": 5,
+              "min": 3.16,
+              "avg": 3.87,
+              "p50": 4.1,
+              "p95": 4.45,
+              "p99": 4.45,
+              "max": 4.45
+            },
+            "redisOpsPerSec": {
+              "count": 5,
+              "min": 0,
+              "avg": 31495.6,
+              "p50": 38131,
+              "p95": 57035,
+              "p99": 57035,
+              "max": 57035
+            }
+          }
+        }
+      ]
+    },
+    "scalabilityCloudflareBasic025vCpu": {
+      "testName": "progressive_scalability_benchmark",
+      "timestamp": "2026-12-04T06:55:48.655Z",
+      "environment": "docker-container-gambit-bench-cf-basic",
+      "stages": [
+        {
+          "targetConnections": 50,
+          "targetGames": 25,
+          "successfulConnections": 50,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 50,
+          "activeGamesCreated": 25,
+          "completedGames": 25,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 275,
+          "totalMessagesReceived": 553,
+          "totalMessagesProcessed": 828,
+          "messagesPerSecOverall": 131.2,
+          "messagesPerSecGameplayPhase": 146.4,
+          "stageDurationSec": 6.31,
+          "gameplayDurationSec": 4.1,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 50,
+              "min": 398.23,
+              "avg": 1137.01,
+              "p50": 501.11,
+              "p95": 1999.49,
+              "p99": 1999.75,
+              "max": 1999.75
+            },
+            "gameInitMs": {
+              "count": 50,
+              "min": 101.41,
+              "avg": 148.41,
+              "p50": 107.99,
+              "p95": 197.91,
+              "p99": 198.21,
+              "max": 198.21
+            },
+            "moveSenderAckMs": {
+              "count": 200,
+              "min": 6.88,
+              "avg": 480.7,
+              "p50": 177.04,
+              "p95": 1612.29,
+              "p99": 1612.62,
+              "max": 1719.78
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 200,
+              "min": 6.56,
+              "avg": 480.7,
+              "p50": 177.03,
+              "p95": 1612.27,
+              "p99": 1612.52,
+              "max": 1719.86
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 5,
+              "min": 0.14,
+              "avg": 0.37,
+              "p50": 0.15,
+              "p95": 1.18,
+              "p99": 1.18,
+              "max": 1.18
+            },
+            "serverRssMb": {
+              "count": 5,
+              "min": 40.3,
+              "avg": 53.2,
+              "p50": 53.4,
+              "p95": 63.6,
+              "p99": 63.6,
+              "max": 63.6
+            },
+            "redisUsedMemoryMb": {
+              "count": 5,
+              "min": 1.7,
+              "avg": 1.7,
+              "p50": 1.7,
+              "p95": 1.7,
+              "p99": 1.7,
+              "max": 1.7
+            },
+            "redisOpsPerSec": {
+              "count": 5,
+              "min": 0,
+              "avg": 0.4,
+              "p50": 0,
+              "p95": 2,
+              "p99": 2,
+              "max": 2
+            }
+          }
+        },
+        {
+          "targetConnections": 100,
+          "targetGames": 50,
+          "successfulConnections": 100,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 100,
+          "activeGamesCreated": 50,
+          "completedGames": 50,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 550,
+          "totalMessagesReceived": 1110,
+          "totalMessagesProcessed": 1660,
+          "messagesPerSecOverall": 206.6,
+          "messagesPerSecGameplayPhase": 299.1,
+          "stageDurationSec": 8.03,
+          "gameplayDurationSec": 4.01,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 100,
+              "min": 96.18,
+              "avg": 887.62,
+              "p50": 286.67,
+              "p95": 2008.72,
+              "p99": 2008.92,
+              "max": 2009.38
+            },
+            "gameInitMs": {
+              "count": 100,
+              "min": 103.53,
+              "avg": 1072.74,
+              "p50": 1715.76,
+              "p95": 1717.82,
+              "p99": 1718.21,
+              "max": 1718.38
+            },
+            "moveSenderAckMs": {
+              "count": 400,
+              "min": 9.17,
+              "avg": 283.78,
+              "p50": 93.74,
+              "p95": 1525.84,
+              "p99": 1526.7,
+              "max": 1628.94
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 400,
+              "min": 9.19,
+              "avg": 284.02,
+              "p50": 93.71,
+              "p95": 1525.86,
+              "p99": 1526.74,
+              "max": 1628.92
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 6,
+              "min": 0.18,
+              "avg": 1.01,
+              "p50": 0.21,
+              "p95": 4.61,
+              "p99": 4.61,
+              "max": 4.61
+            },
+            "serverRssMb": {
+              "count": 6,
+              "min": 62.1,
+              "avg": 71.95,
+              "p50": 64.7,
+              "p95": 81.7,
+              "p99": 81.7,
+              "max": 81.7
+            },
+            "redisUsedMemoryMb": {
+              "count": 6,
+              "min": 1.7,
+              "avg": 1.7,
+              "p50": 1.7,
+              "p95": 1.7,
+              "p99": 1.7,
+              "max": 1.7
+            },
+            "redisOpsPerSec": {
+              "count": 6,
+              "min": 0,
+              "avg": 0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0
+            }
+          }
+        },
+        {
+          "targetConnections": 250,
+          "targetGames": 125,
+          "successfulConnections": 250,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 250,
+          "activeGamesCreated": 125,
+          "completedGames": 125,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 1375,
+          "totalMessagesReceived": 2847,
+          "totalMessagesProcessed": 4222,
+          "messagesPerSecOverall": 412.7,
+          "messagesPerSecGameplayPhase": 713.6,
+          "stageDurationSec": 10.23,
+          "gameplayDurationSec": 4.2,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 250,
+              "min": 30.59,
+              "avg": 641.55,
+              "p50": 198.05,
+              "p95": 1874.93,
+              "p99": 1875.1,
+              "max": 1875.17
+            },
+            "gameInitMs": {
+              "count": 250,
+              "min": 293.3,
+              "avg": 1289.36,
+              "p50": 1899.75,
+              "p95": 1900.99,
+              "p99": 1901.09,
+              "max": 1901.17
+            },
+            "moveSenderAckMs": {
+              "count": 1000,
+              "min": 8.52,
+              "avg": 425.02,
+              "p50": 104,
+              "p95": 1637.86,
+              "p99": 1638.32,
+              "max": 1732.55
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 1000,
+              "min": 8.7,
+              "avg": 424.94,
+              "p50": 104.01,
+              "p95": 1637.84,
+              "p99": 1638.28,
+              "max": 1732.53
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 7,
+              "min": 0.17,
+              "avg": 0.51,
+              "p50": 0.19,
+              "p95": 1.79,
+              "p99": 1.79,
+              "max": 1.79
+            },
+            "serverRssMb": {
+              "count": 7,
+              "min": 81.5,
+              "avg": 86.31,
+              "p50": 83.5,
+              "p95": 92.1,
+              "p99": 92.1,
+              "max": 92.1
+            },
+            "redisUsedMemoryMb": {
+              "count": 7,
+              "min": 1.7,
+              "avg": 1.7,
+              "p50": 1.7,
+              "p95": 1.7,
+              "p99": 1.7,
+              "max": 1.7
+            },
+            "redisOpsPerSec": {
+              "count": 7,
+              "min": 0,
+              "avg": 0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0
+            }
+          }
+        },
+        {
+          "targetConnections": 500,
+          "targetGames": 250,
+          "successfulConnections": 500,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 500,
+          "activeGamesCreated": 250,
+          "completedGames": 250,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 2750,
+          "totalMessagesReceived": 5749,
+          "totalMessagesProcessed": 8499,
+          "messagesPerSecOverall": 524.3,
+          "messagesPerSecGameplayPhase": 735.6,
+          "stageDurationSec": 16.21,
+          "gameplayDurationSec": 8.16,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 500,
+              "min": 26.3,
+              "avg": 450.84,
+              "p50": 193.61,
+              "p95": 1633.31,
+              "p99": 1635.64,
+              "max": 1789.34
+            },
+            "gameInitMs": {
+              "count": 500,
+              "min": 1629.09,
+              "avg": 1631.51,
+              "p50": 1632.27,
+              "p95": 1634,
+              "p99": 1634.16,
+              "max": 1634.25
+            },
+            "moveSenderAckMs": {
+              "count": 2000,
+              "min": 10.65,
+              "avg": 824.52,
+              "p50": 255.84,
+              "p95": 1858.59,
+              "p99": 1859.39,
+              "max": 1998.5
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 2000,
+              "min": 10.68,
+              "avg": 824.47,
+              "p50": 255.85,
+              "p95": 1858.55,
+              "p99": 1859.42,
+              "max": 1998.42
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 10,
+              "min": 0.15,
+              "avg": 4.22,
+              "p50": 0.18,
+              "p95": 19.71,
+              "p99": 19.71,
+              "max": 19.71
+            },
+            "serverRssMb": {
+              "count": 10,
+              "min": 91.7,
+              "avg": 95.49,
+              "p50": 94.3,
+              "p95": 101.2,
+              "p99": 101.2,
+              "max": 101.2
+            },
+            "redisUsedMemoryMb": {
+              "count": 10,
+              "min": 1.7,
+              "avg": 1.7,
+              "p50": 1.7,
+              "p95": 1.7,
+              "p99": 1.7,
+              "max": 1.7
+            },
+            "redisOpsPerSec": {
+              "count": 10,
+              "min": 0,
+              "avg": 0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0
+            }
+          }
+        },
+        {
+          "targetConnections": 1000,
+          "targetGames": 500,
+          "successfulConnections": 1000,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 1000,
+          "activeGamesCreated": 500,
+          "completedGames": 500,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 5500,
+          "totalMessagesReceived": 11318,
+          "totalMessagesProcessed": 16818,
+          "messagesPerSecOverall": 594.4,
+          "messagesPerSecGameplayPhase": 983.3,
+          "stageDurationSec": 28.29,
+          "gameplayDurationSec": 12.2,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 1000,
+              "min": 22.48,
+              "avg": 404.69,
+              "p50": 107.81,
+              "p95": 1775.03,
+              "p99": 1782.6,
+              "max": 1782.93
+            },
+            "gameInitMs": {
+              "count": 1000,
+              "min": 1896.05,
+              "avg": 2542.88,
+              "p50": 2099.13,
+              "p95": 3906.45,
+              "p99": 3906.64,
+              "max": 3906.76
+            },
+            "moveSenderAckMs": {
+              "count": 4000,
+              "min": 10.95,
+              "avg": 1280.54,
+              "p50": 1595.33,
+              "p95": 2007.97,
+              "p99": 2010.68,
+              "max": 2011.59
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 4000,
+              "min": 10.95,
+              "avg": 1280.54,
+              "p50": 1595.27,
+              "p95": 2007.96,
+              "p99": 2010.71,
+              "max": 2011.61
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 16,
+              "min": 0.15,
+              "avg": 8.27,
+              "p50": 3.04,
+              "p95": 25.09,
+              "p99": 25.09,
+              "max": 25.09
+            },
+            "serverRssMb": {
+              "count": 16,
+              "min": 62.7,
+              "avg": 102.44,
+              "p50": 102.4,
+              "p95": 125,
+              "p99": 125,
+              "max": 125
+            },
+            "redisUsedMemoryMb": {
+              "count": 16,
+              "min": 1.7,
+              "avg": 1.7,
+              "p50": 1.7,
+              "p95": 1.7,
+              "p99": 1.7,
+              "max": 1.7
+            },
+            "redisOpsPerSec": {
+              "count": 16,
+              "min": 0,
+              "avg": 0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0
+            }
+          }
+        }
+      ]
+    },
+    "faultTolerance": {
+      "testName": "fault_tolerance_and_reliability",
+      "timestamp": "2026-12-04T06:51:13.151Z",
+      "environment": "local-staging-docker-redis7-postgres17",
+      "tests": {
+        "redisFailure": {
+          "pauseTest": {
+            "deliveredDuringOutage": false,
+            "deliveredAfterUnpause": true,
+            "redisRecoveryMs": 46.2,
+            "snapshotMovesAfterUnpause": 3,
+            "subsequentMovePly4Worked": true
+          },
+          "restartWipeTest": {
+            "serverRecoveredHealth": true,
+            "healthRecoveryMs": 398.2,
+            "redisRestartFunctionalRecoveryMs": 2458.7,
+            "redisSnapshotPreservedAfterEphemeralRestart": false
+          },
+          "finding": "During a brief Redis pause, ioredis queues commands and flushes the commit once Redis unpauses. After a Redis restart with ephemeral config (`--save '' --appendonly no`), `/health` returns 200 immediately while `instances=0` — matchmaking and room joins fail until the next heartbeat `tick()` (`HEARTBEAT_MS`, 5s in prod) repopulates `gambit:instances`, and 100% of live game snapshots, queues, and tickets are wiped."
+        },
+        "gameServerFailure": {
+          "socketsDroppedOnCrash": true,
+          "serverRestartHealthMs": 459.2,
+          "serverRecovered": true,
+          "resyncedMoveCount": 3,
+          "resyncedSans": [
+            "d4",
+            "d5",
+            "c4"
+          ],
+          "bothPlayersResyncedIdentically": true,
+          "continuedGameplayAfterRestart": true,
+          "acceptedMovesLostWithExternalRedis": 0,
+          "productionCaveat": "Recovery succeeds with 0 lost moves ONLY when Redis survives the server crash. In production (Cloudflare Container), Redis runs inside the same container with `--save '' --appendonly no`, so a container crash/eviction destroys both Node and Redis simultaneously and loses 100% of active in-progress games."
+        },
+        "postgresFailure": {
+          "activeMoveWorkedDuringPgOutage": true,
+          "newTicketWorkedDuringPgOutage": false,
+          "gameOverDeliveredDuringPgOutage": true,
+          "gameDurablyPersistedAfterPgUnpause": true,
+          "pgRecoveryPersistMs": 45.9,
+          "finding": "Active in-progress games continue moving seamlessly during a PostgreSQL outage because live moves only touch Node memory and Redis. However, new logins/tickets/WS upgrades block because auth queries Postgres. Finished-game saves retry with exponential backoff (5 attempts) and persist cleanly if Postgres recovers within the retry window; longer outages drop the finished game record."
+        },
+        "massNetworkInterruption": {
+          "totalClientsDropped": 50,
+          "reconnectedCount": 50,
+          "reconnectionSuccessPct": 100,
+          "stateConsistentClients": 50,
+          "stateConsistencyPct": 100,
+          "reconnectionLatencyMs": {
+            "count": 50,
+            "min": 15.28,
+            "avg": 28.29,
+            "p50": 17.1,
+            "p95": 42.99,
+            "p99": 43.48,
+            "max": 43.48
+          }
+        }
+      }
+    },
+    "securityAndConsistency": {
+      "testName": "consistency_and_security_audit",
+      "timestamp": "2026-12-04T06:32:00.251Z",
+      "environment": "local-staging-docker-redis7-postgres17",
+      "checks": [
+        {
+          "name": "Unauthenticated WebSocket upgrade rejected",
+          "category": "security",
+          "passed": true,
+          "details": {
+            "statusCode": 401
+          }
+        },
+        {
+          "name": "Forged JWT rejected on HTTP and WebSocket",
+          "category": "security",
+          "passed": true,
+          "details": {
+            "httpStatus": 401,
+            "wsStatus": 401
+          }
+        },
+        {
+          "name": "Single-use WebSocket ticket replay rejected",
+          "category": "security",
+          "passed": true,
+          "details": {
+            "replayStatus": 401
+          }
+        },
+        {
+          "name": "Revoked session rejected after logout",
+          "category": "security",
+          "passed": true,
+          "details": {
+            "status": 401
+          }
+        },
+        {
+          "name": "Concurrent conflicting & replayed moves produce exactly 1 accepted ply and 0 duplicates",
+          "category": "consistency",
+          "passed": true,
+          "details": {
+            "acceptedMovesCount": 1,
+            "firstSan": "e4",
+            "rejectedCount": 12
+          }
+        },
+        {
+          "name": "Opponent piece moves and illegal chess moves rejected server-side",
+          "category": "consistency",
+          "passed": true,
+          "details": {
+            "movesAfterIllegal": 1,
+            "rejectReasons": [
+              "Illegal move",
+              "Illegal move"
+            ]
+          }
+        },
+        {
+          "name": "Cross-game isolation blocks non-participant moves, resign, abort, and chat",
+          "category": "security",
+          "passed": true,
+          "details": {
+            "intruderCausedMutation": false
+          }
+        },
+        {
+          "name": "Malformed messages rejected and oversized (>8 KiB) payload disconnects client",
+          "category": "security",
+          "passed": true,
+          "details": {
+            "malformedErr": true,
+            "oversizedCloseCode": 1009
+          }
+        },
+        {
+          "name": "Final authoritative board position, move history, and PostgreSQL record match 100%",
+          "category": "consistency",
+          "passed": true,
+          "details": {
+            "plies": 6,
+            "sans": [
+              "e4",
+              "e5",
+              "Nf3",
+              "Nc6",
+              "Bc4",
+              "Nf6"
+            ],
+            "finalFen": "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+            "dbResult": "0-1"
+          }
+        },
+        {
+          "name": "WebSocket message flooding rate-limited and terminated with close code 1008",
+          "category": "security",
+          "passed": true,
+          "details": {
+            "closeCode": 1008,
+            "closeReason": "Rate limit exceeded",
+            "pongsReceivedOutOf60": 12
+          }
+        },
+        {
+          "name": "HTTP /api/auth/guest enforces 20/min per-IP rate limit (429)",
+          "category": "security",
+          "passed": true,
+          "details": {
+            "okCount": 20,
+            "rateLimited429Count": 5
+          }
+        },
+        {
+          "name": "AUDIT PROBE: POST /api/auth/ticket rate-limiting enforcement (35 rapid requests)",
+          "category": "security-gap-probe",
+          "passed": false,
+          "details": {
+            "ok200Count": 35,
+            "rateLimited429Count": 0,
+            "vulnerabilityNote": "VULNERABILITY (Medium): POST /api/auth/ticket has no rate limit — authenticated users can flood DB session queries and Redis ticket keys"
+          }
+        },
+        {
+          "name": "AUDIT PROBE: Per-user concurrent WebSocket cap enforcement (15 sockets for 1 user)",
+          "category": "security-gap-probe",
+          "passed": false,
+          "details": {
+            "simultaneousOpenSocketsForOneUser": 15,
+            "vulnerabilityNote": "VULNERABILITY (Medium): No per-user WebSocket connection limit — single authenticated account can open unlimited concurrent sockets"
+          }
+        }
+      ]
+    },
+    "liveProductionProbe": {
+      "testName": "live_production_safe_probe",
+      "timestamp": "2026-12-04T06:26:53.314Z",
+      "environment": "production-cloudflare-worker-container-neon",
+      "target": "https://chessandwhatever.codealisha99.workers.dev",
+      "containerInstanceId": "94cbd0bdcd7539050705077ecfa8f25adb1ec07963ec6b0c057bab35037d083-1-e683f1",
+      "http": {
+        "healthMs": {
+          "count": 20,
+          "min": 166.43,
+          "avg": 231.18,
+          "p50": 197.78,
+          "p95": 306.36,
+          "p99": 803.61,
+          "max": 803.61
+        },
+        "statsMs": {
+          "count": 20,
+          "min": 161.21,
+          "avg": 262.12,
+          "p50": 180.66,
+          "p95": 336.66,
+          "p99": 1491.42,
+          "max": 1491.42
+        },
+        "guestCreateMs": {
+          "count": 2,
+          "min": 497.55,
+          "avg": 575.95,
+          "p50": 497.55,
+          "p95": 654.36,
+          "p99": 654.36,
+          "max": 654.36
+        },
+        "ticketIssuanceMs": {
+          "count": 8,
+          "min": 650.57,
+          "avg": 990.41,
+          "p50": 1000.26,
+          "p95": 1187.54,
+          "p99": 1187.54,
+          "max": 1187.54
+        }
+      },
+      "websocket": {
+        "connectMs": {
+          "count": 8,
+          "min": 501.14,
+          "avg": 549.58,
+          "p50": 535.4,
+          "p95": 608.05,
+          "p99": 608.05,
+          "max": 608.05
+        },
+        "pingPongRttMs": {
+          "count": 25,
+          "min": 147.52,
+          "avg": 204.88,
+          "p50": 188.48,
+          "p95": 409.52,
+          "p99": 411.45,
+          "max": 411.45
+        },
+        "gameInitMs": 818.18,
+        "moveSenderAckMs": {
+          "count": 16,
+          "min": 156.93,
+          "avg": 204.85,
+          "p50": 202.8,
+          "p95": 300.51,
+          "p99": 300.51,
+          "max": 300.51
+        },
+        "moveOpponentDeliveryMs": {
+          "count": 16,
+          "min": 157.99,
+          "avg": 203.01,
+          "p50": 202.69,
+          "p95": 300.55,
+          "p99": 300.55,
+          "max": 300.55
+        }
+      },
+      "securitySpotCheck": {
+        "unauthMeStatus": 401,
+        "unauthTicketStatus": 401,
+        "disallowedOriginPreflightStatus": 403
+      }
+    }
+  },
+  "afterHardening": {
+    "microLatency": {
+      "testName": "micro_latency_breakdown",
+      "timestamp": "2026-12-04T12:17:04.478Z",
+      "environment": "local-staging-docker-redis7-postgres17",
+      "moveValidationMs": {
+        "count": 1000,
+        "min": 0.03,
+        "avg": 0.05,
+        "p50": 0.05,
+        "p95": 0.1,
+        "p99": 0.19,
+        "max": 0.76
+      },
+      "redis": {
+        "pingMs": {
+          "count": 1000,
+          "min": 0.16,
+          "avg": 0.21,
+          "p50": 0.19,
+          "p95": 0.29,
+          "p99": 0.39,
+          "max": 4.55
+        },
+        "setSnapshotMs": {
+          "count": 1000,
+          "min": 0.16,
+          "avg": 0.21,
+          "p50": 0.19,
+          "p95": 0.3,
+          "p99": 0.43,
+          "max": 0.96
+        },
+        "getSnapshotMs": {
+          "count": 1000,
+          "min": 0.15,
+          "avg": 0.21,
+          "p50": 0.19,
+          "p95": 0.3,
+          "p99": 0.41,
+          "max": 1.29
+        },
+        "commitMultiMs": {
+          "count": 1000,
+          "min": 0.19,
+          "avg": 0.25,
+          "p50": 0.22,
+          "p95": 0.36,
+          "p99": 0.62,
+          "max": 1.6
+        }
+      },
+      "postgres": {
+        "findUserByIdMs": {
+          "count": 300,
+          "min": 0.18,
+          "avg": 0.24,
+          "p50": 0.22,
+          "p95": 0.31,
+          "p99": 0.53,
+          "max": 0.76
+        },
+        "isSessionActiveMs": {
+          "count": 300,
+          "min": 0.19,
+          "avg": 0.24,
+          "p50": 0.22,
+          "p95": 0.32,
+          "p99": 0.46,
+          "max": 1.25
+        },
+        "saveFinishedGameTxMs": {
+          "count": 100,
+          "min": 1.1,
+          "avg": 1.3,
+          "p50": 1.24,
+          "p95": 1.77,
+          "p99": 2.27,
+          "max": 2.32
+        }
+      },
+      "websocketAndGame": {
+        "ticketIssuanceMs": {
+          "count": 42,
+          "min": 2.34,
+          "avg": 3.15,
+          "p50": 2.69,
+          "p95": 4.23,
+          "p99": 14.86,
+          "max": 14.86
+        },
+        "wsConnectMs": {
+          "count": 42,
+          "min": 1.08,
+          "avg": 1.35,
+          "p50": 1.21,
+          "p95": 1.85,
+          "p99": 4.16,
+          "max": 4.16
+        },
+        "wsPingPongRttMs": {
+          "count": 50,
+          "min": 0.25,
+          "avg": 0.7,
+          "p50": 0.69,
+          "p95": 1.14,
+          "p99": 1.37,
+          "max": 1.37
+        },
+        "gameInitMs": {
+          "count": 10,
+          "min": 9.28,
+          "avg": 13.19,
+          "p50": 13.38,
+          "p95": 18.46,
+          "p99": 18.46,
+          "max": 18.46
+        },
+        "moveSenderAckMs": {
+          "count": 160,
+          "min": 1.25,
+          "avg": 4.35,
+          "p50": 4.22,
+          "p95": 7.43,
+          "p99": 9.05,
+          "max": 11.05
+        },
+        "moveOpponentDeliveryMs": {
+          "count": 160,
+          "min": 1.28,
+          "avg": 4.34,
+          "p50": 4.2,
+          "p95": 7.52,
+          "p99": 8.96,
+          "max": 11.13
+        }
+      }
+    },
+    "scalabilityHostUnconstrained": {
+      "testName": "progressive_scalability_benchmark",
+      "timestamp": "2026-12-04T12:17:38.726Z",
+      "environment": "local-staging-node24-redis7-postgres17",
+      "stages": [
+        {
+          "targetConnections": 50,
+          "targetGames": 25,
+          "successfulConnections": 50,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 50,
+          "activeGamesCreated": 25,
+          "completedGames": 25,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 275,
+          "totalMessagesReceived": 565,
+          "totalMessagesProcessed": 840,
+          "messagesPerSecOverall": 7044.4,
+          "messagesPerSecGameplayPhase": 10403.4,
+          "stageDurationSec": 0.12,
+          "gameplayDurationSec": 0.06,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 50,
+              "min": 31,
+              "avg": 34.18,
+              "p50": 34.7,
+              "p95": 37.46,
+              "p99": 41.16,
+              "max": 41.16
+            },
+            "gameInitMs": {
+              "count": 50,
+              "min": 10.14,
+              "avg": 12.8,
+              "p50": 13.09,
+              "p95": 13.92,
+              "p99": 13.98,
+              "max": 13.98
+            },
+            "moveSenderAckMs": {
+              "count": 200,
+              "min": 2.61,
+              "avg": 5.74,
+              "p50": 5.45,
+              "p95": 9.55,
+              "p99": 9.96,
+              "max": 10.76
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 200,
+              "min": 2.58,
+              "avg": 5.74,
+              "p50": 5.47,
+              "p95": 9.56,
+              "p99": 9.9,
+              "max": 10.73
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 2,
+              "min": 1.8,
+              "avg": 7.75,
+              "p50": 1.8,
+              "p95": 13.7,
+              "p99": 13.7,
+              "max": 13.7
+            },
+            "serverRssMb": {
+              "count": 2,
+              "min": 120.3,
+              "avg": 127.4,
+              "p50": 120.3,
+              "p95": 134.5,
+              "p99": 134.5,
+              "max": 134.5
+            },
+            "redisUsedMemoryMb": {
+              "count": 2,
+              "min": 1.84,
+              "avg": 1.86,
+              "p50": 1.84,
+              "p95": 1.88,
+              "p99": 1.88,
+              "max": 1.88
+            },
+            "redisOpsPerSec": {
+              "count": 2,
+              "min": 125,
+              "avg": 1309,
+              "p50": 125,
+              "p95": 2493,
+              "p99": 2493,
+              "max": 2493
+            }
+          }
+        },
+        {
+          "targetConnections": 100,
+          "targetGames": 50,
+          "successfulConnections": 100,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 100,
+          "activeGamesCreated": 50,
+          "completedGames": 50,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 550,
+          "totalMessagesReceived": 1144,
+          "totalMessagesProcessed": 1694,
+          "messagesPerSecOverall": 10174.4,
+          "messagesPerSecGameplayPhase": 13235,
+          "stageDurationSec": 0.17,
+          "gameplayDurationSec": 0.09,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 100,
+              "min": 15.69,
+              "avg": 21.56,
+              "p50": 19.19,
+              "p95": 24.98,
+              "p99": 25.08,
+              "max": 25.08
+            },
+            "gameInitMs": {
+              "count": 100,
+              "min": 14.55,
+              "avg": 22.18,
+              "p50": 21.62,
+              "p95": 25.63,
+              "p99": 25.75,
+              "max": 25.78
+            },
+            "moveSenderAckMs": {
+              "count": 400,
+              "min": 3.44,
+              "avg": 8.61,
+              "p50": 8.6,
+              "p95": 10.89,
+              "p99": 16.04,
+              "max": 16.22
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 400,
+              "min": 3.48,
+              "avg": 8.61,
+              "p50": 8.59,
+              "p95": 10.88,
+              "p99": 16.01,
+              "max": 16.21
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 2,
+              "min": 0.2,
+              "avg": 13.1,
+              "p50": 0.2,
+              "p95": 26,
+              "p99": 26,
+              "max": 26
+            },
+            "serverRssMb": {
+              "count": 2,
+              "min": 134.5,
+              "avg": 153.4,
+              "p50": 134.5,
+              "p95": 172.3,
+              "p99": 172.3,
+              "max": 172.3
+            },
+            "redisUsedMemoryMb": {
+              "count": 2,
+              "min": 1.88,
+              "avg": 1.93,
+              "p50": 1.88,
+              "p95": 1.98,
+              "p99": 1.98,
+              "max": 1.98
+            },
+            "redisOpsPerSec": {
+              "count": 2,
+              "min": 0,
+              "avg": 2497.5,
+              "p50": 0,
+              "p95": 4995,
+              "p99": 4995,
+              "max": 4995
+            }
+          }
+        },
+        {
+          "targetConnections": 250,
+          "targetGames": 125,
+          "successfulConnections": 250,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 250,
+          "activeGamesCreated": 125,
+          "completedGames": 125,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 1375,
+          "totalMessagesReceived": 2853,
+          "totalMessagesProcessed": 4228,
+          "messagesPerSecOverall": 12015.9,
+          "messagesPerSecGameplayPhase": 14782.4,
+          "stageDurationSec": 0.35,
+          "gameplayDurationSec": 0.2,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 250,
+              "min": 11.81,
+              "avg": 17.88,
+              "p50": 16.3,
+              "p95": 26.44,
+              "p99": 26.88,
+              "max": 27.29
+            },
+            "gameInitMs": {
+              "count": 250,
+              "min": 25.68,
+              "avg": 38.37,
+              "p50": 39.31,
+              "p95": 47.62,
+              "p99": 49.05,
+              "max": 49.23
+            },
+            "moveSenderAckMs": {
+              "count": 1000,
+              "min": 6.55,
+              "avg": 19.74,
+              "p50": 19.15,
+              "p95": 29.67,
+              "p99": 43.47,
+              "max": 60.33
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 1000,
+              "min": 6.62,
+              "avg": 19.74,
+              "p50": 19.15,
+              "p95": 29.66,
+              "p99": 43.47,
+              "max": 60.32
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 2,
+              "min": 0.2,
+              "avg": 42.05,
+              "p50": 0.2,
+              "p95": 83.9,
+              "p99": 83.9,
+              "max": 83.9
+            },
+            "serverRssMb": {
+              "count": 2,
+              "min": 172.3,
+              "avg": 201.35,
+              "p50": 172.3,
+              "p95": 230.4,
+              "p99": 230.4,
+              "max": 230.4
+            },
+            "redisUsedMemoryMb": {
+              "count": 2,
+              "min": 1.97,
+              "avg": 2.09,
+              "p50": 1.97,
+              "p95": 2.21,
+              "p99": 2.21,
+              "max": 2.21
+            },
+            "redisOpsPerSec": {
+              "count": 2,
+              "min": 0,
+              "avg": 6099,
+              "p50": 0,
+              "p95": 12198,
+              "p99": 12198,
+              "max": 12198
+            }
+          }
+        },
+        {
+          "targetConnections": 500,
+          "targetGames": 250,
+          "successfulConnections": 500,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 500,
+          "activeGamesCreated": 250,
+          "completedGames": 250,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 2750,
+          "totalMessagesReceived": 5724,
+          "totalMessagesProcessed": 8474,
+          "messagesPerSecOverall": 13430.8,
+          "messagesPerSecGameplayPhase": 15774,
+          "stageDurationSec": 0.63,
+          "gameplayDurationSec": 0.38,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 500,
+              "min": 10.19,
+              "avg": 15.04,
+              "p50": 14.63,
+              "p95": 19.48,
+              "p99": 19.61,
+              "max": 20.42
+            },
+            "gameInitMs": {
+              "count": 500,
+              "min": 47.01,
+              "avg": 65.73,
+              "p50": 66.17,
+              "p95": 77.78,
+              "p99": 78.22,
+              "max": 78.3
+            },
+            "moveSenderAckMs": {
+              "count": 2000,
+              "min": 12.99,
+              "avg": 38.93,
+              "p50": 36.05,
+              "p95": 68.31,
+              "p99": 96.78,
+              "max": 103.61
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 2000,
+              "min": 13.04,
+              "avg": 38.93,
+              "p50": 36.03,
+              "p95": 68.28,
+              "p99": 96.77,
+              "max": 103.6
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 3,
+              "min": 0.1,
+              "avg": 40.83,
+              "p50": 32.1,
+              "p95": 90.3,
+              "p99": 90.3,
+              "max": 90.3
+            },
+            "serverRssMb": {
+              "count": 3,
+              "min": 230.4,
+              "avg": 249.37,
+              "p50": 247.9,
+              "p95": 269.8,
+              "p99": 269.8,
+              "max": 269.8
+            },
+            "redisUsedMemoryMb": {
+              "count": 3,
+              "min": 2.21,
+              "avg": 2.57,
+              "p50": 2.66,
+              "p95": 2.83,
+              "p99": 2.83,
+              "max": 2.83
+            },
+            "redisOpsPerSec": {
+              "count": 3,
+              "min": 0,
+              "avg": 15023.33,
+              "p50": 19811,
+              "p95": 25259,
+              "p99": 25259,
+              "max": 25259
+            }
+          }
+        },
+        {
+          "targetConnections": 1000,
+          "targetGames": 500,
+          "successfulConnections": 1000,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 1000,
+          "activeGamesCreated": 500,
+          "completedGames": 500,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 5500,
+          "totalMessagesReceived": 11427,
+          "totalMessagesProcessed": 16927,
+          "messagesPerSecOverall": 14555.1,
+          "messagesPerSecGameplayPhase": 17041.7,
+          "stageDurationSec": 1.16,
+          "gameplayDurationSec": 0.7,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 1000,
+              "min": 9.22,
+              "avg": 13.86,
+              "p50": 13.33,
+              "p95": 19.35,
+              "p99": 22.13,
+              "max": 22.33
+            },
+            "gameInitMs": {
+              "count": 1000,
+              "min": 91.28,
+              "avg": 120.5,
+              "p50": 121.49,
+              "p95": 142.91,
+              "p99": 144.73,
+              "max": 145
+            },
+            "moveSenderAckMs": {
+              "count": 4000,
+              "min": 6.24,
+              "avg": 73.02,
+              "p50": 67.32,
+              "p95": 142.98,
+              "p99": 192.2,
+              "max": 206.86
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 4000,
+              "min": 6.26,
+              "avg": 73.02,
+              "p50": 67.32,
+              "p95": 142.97,
+              "p99": 192.19,
+              "max": 206.85
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 4,
+              "min": 0.1,
+              "avg": 62.77,
+              "p50": 53.2,
+              "p95": 105,
+              "p99": 105,
+              "max": 105
+            },
+            "serverRssMb": {
+              "count": 4,
+              "min": 269.8,
+              "avg": 295.73,
+              "p50": 273.8,
+              "p95": 323.6,
+              "p99": 323.6,
+              "max": 323.6
+            },
+            "redisUsedMemoryMb": {
+              "count": 4,
+              "min": 2.65,
+              "avg": 3.46,
+              "p50": 3.56,
+              "p95": 3.88,
+              "p99": 3.88,
+              "max": 3.88
+            },
+            "redisOpsPerSec": {
+              "count": 4,
+              "min": 0,
+              "avg": 28045.75,
+              "p50": 24051,
+              "p95": 48818,
+              "p99": 48818,
+              "max": 48818
+            }
+          }
+        },
+        {
+          "targetConnections": 1200,
+          "targetGames": 600,
+          "successfulConnections": 1200,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 1200,
+          "activeGamesCreated": 600,
+          "completedGames": 600,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 6600,
+          "totalMessagesReceived": 13738,
+          "totalMessagesProcessed": 20338,
+          "messagesPerSecOverall": 15538.4,
+          "messagesPerSecGameplayPhase": 18210.2,
+          "stageDurationSec": 1.31,
+          "gameplayDurationSec": 0.79,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 1200,
+              "min": 8.53,
+              "avg": 12.52,
+              "p50": 12.55,
+              "p95": 14.48,
+              "p99": 18.3,
+              "max": 18.41
+            },
+            "gameInitMs": {
+              "count": 1200,
+              "min": 107.96,
+              "avg": 141.29,
+              "p50": 139.68,
+              "p95": 168.33,
+              "p99": 170.1,
+              "max": 170.31
+            },
+            "moveSenderAckMs": {
+              "count": 4800,
+              "min": 7.72,
+              "avg": 82.4,
+              "p50": 75.44,
+              "p95": 169.83,
+              "p99": 219.63,
+              "max": 236.08
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 4800,
+              "min": 7.74,
+              "avg": 82.4,
+              "p50": 75.44,
+              "p95": 169.83,
+              "p99": 219.63,
+              "max": 236.07
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 4,
+              "min": 0.6,
+              "avg": 71.45,
+              "p50": 82,
+              "p95": 108.5,
+              "p99": 108.5,
+              "max": 108.5
+            },
+            "serverRssMb": {
+              "count": 4,
+              "min": 323.8,
+              "avg": 331.15,
+              "p50": 324.7,
+              "p95": 350.8,
+              "p99": 350.8,
+              "max": 350.8
+            },
+            "redisUsedMemoryMb": {
+              "count": 4,
+              "min": 3.53,
+              "avg": 4.39,
+              "p50": 4.49,
+              "p95": 4.92,
+              "p99": 4.92,
+              "max": 4.92
+            },
+            "redisOpsPerSec": {
+              "count": 4,
+              "min": 1721,
+              "avg": 33352.25,
+              "p50": 28216,
+              "p95": 58445,
+              "p99": 58445,
+              "max": 58445
+            }
+          }
+        }
+      ]
+    },
+    "scalabilityCloudflareBasic025vCpu": {
+      "testName": "progressive_scalability_benchmark",
+      "timestamp": "2026-12-04T12:20:21.023Z",
+      "environment": "docker-container-gambit-bench-cf-basic",
+      "stages": [
+        {
+          "targetConnections": 50,
+          "targetGames": 25,
+          "successfulConnections": 50,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 50,
+          "activeGamesCreated": 25,
+          "completedGames": 25,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 275,
+          "totalMessagesReceived": 565,
+          "totalMessagesProcessed": 840,
+          "messagesPerSecOverall": 98.4,
+          "messagesPerSecGameplayPhase": 133.1,
+          "stageDurationSec": 8.53,
+          "gameplayDurationSec": 4.51,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 50,
+              "min": 222.64,
+              "avg": 1857.06,
+              "p50": 2021.41,
+              "p95": 2112.12,
+              "p99": 2114.32,
+              "max": 2114.32
+            },
+            "gameInitMs": {
+              "count": 50,
+              "min": 202.5,
+              "avg": 678.75,
+              "p50": 303.76,
+              "p95": 1892.38,
+              "p99": 1892.55,
+              "max": 1892.55
+            },
+            "moveSenderAckMs": {
+              "count": 200,
+              "min": 12.13,
+              "avg": 500.92,
+              "p50": 201.71,
+              "p95": 1613.92,
+              "p99": 1705.54,
+              "max": 1802.66
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 200,
+              "min": 12.23,
+              "avg": 500.93,
+              "p50": 201.47,
+              "p95": 1613.91,
+              "p99": 1705.56,
+              "max": 1802.64
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 6,
+              "min": 0.62,
+              "avg": 0.8,
+              "p50": 0.69,
+              "p95": 1.16,
+              "p99": 1.16,
+              "max": 1.16
+            },
+            "serverRssMb": {
+              "count": 6,
+              "min": 110.9,
+              "avg": 124.5,
+              "p50": 123.4,
+              "p95": 135.1,
+              "p99": 135.1,
+              "max": 135.1
+            },
+            "redisUsedMemoryMb": {
+              "count": 6,
+              "min": 3.93,
+              "avg": 3.93,
+              "p50": 3.93,
+              "p95": 3.93,
+              "p99": 3.93,
+              "max": 3.93
+            },
+            "redisOpsPerSec": {
+              "count": 6,
+              "min": 0,
+              "avg": 0.5,
+              "p50": 0,
+              "p95": 3,
+              "p99": 3,
+              "max": 3
+            }
+          }
+        },
+        {
+          "targetConnections": 100,
+          "targetGames": 50,
+          "successfulConnections": 100,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 100,
+          "activeGamesCreated": 50,
+          "completedGames": 50,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 550,
+          "totalMessagesReceived": 1098,
+          "totalMessagesProcessed": 1648,
+          "messagesPerSecOverall": 204.9,
+          "messagesPerSecGameplayPhase": 210,
+          "stageDurationSec": 8.04,
+          "gameplayDurationSec": 5.71,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 100,
+              "min": 23.75,
+              "avg": 985.53,
+              "p50": 127.05,
+              "p95": 1879.27,
+              "p99": 1879.37,
+              "max": 1879.64
+            },
+            "gameInitMs": {
+              "count": 100,
+              "min": 108.39,
+              "avg": 179.68,
+              "p50": 119.21,
+              "p95": 312.89,
+              "p99": 313.94,
+              "max": 313.97
+            },
+            "moveSenderAckMs": {
+              "count": 400,
+              "min": 12.15,
+              "avg": 496.49,
+              "p50": 107.8,
+              "p95": 1694.64,
+              "p99": 1701.11,
+              "max": 1804.06
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 400,
+              "min": 12.14,
+              "avg": 496.48,
+              "p50": 107.79,
+              "p95": 1694.66,
+              "p99": 1701.13,
+              "max": 1803.99
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 6,
+              "min": 0.55,
+              "avg": 0.67,
+              "p50": 0.64,
+              "p95": 0.89,
+              "p99": 0.89,
+              "max": 0.89
+            },
+            "serverRssMb": {
+              "count": 6,
+              "min": 132.6,
+              "avg": 144.43,
+              "p50": 145.1,
+              "p95": 152.6,
+              "p99": 152.6,
+              "max": 152.6
+            },
+            "redisUsedMemoryMb": {
+              "count": 6,
+              "min": 3.93,
+              "avg": 3.93,
+              "p50": 3.93,
+              "p95": 3.93,
+              "p99": 3.93,
+              "max": 3.93
+            },
+            "redisOpsPerSec": {
+              "count": 6,
+              "min": 0,
+              "avg": 0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0
+            }
+          }
+        },
+        {
+          "targetConnections": 250,
+          "targetGames": 125,
+          "successfulConnections": 250,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 250,
+          "activeGamesCreated": 125,
+          "completedGames": 125,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 1375,
+          "totalMessagesReceived": 2870,
+          "totalMessagesProcessed": 4245,
+          "messagesPerSecOverall": 421.3,
+          "messagesPerSecGameplayPhase": 495.6,
+          "stageDurationSec": 10.08,
+          "gameplayDurationSec": 6.05,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 250,
+              "min": 28.55,
+              "avg": 452.88,
+              "p50": 195.64,
+              "p95": 1591.4,
+              "p99": 1592.39,
+              "max": 1594.45
+            },
+            "gameInitMs": {
+              "count": 250,
+              "min": 1563.18,
+              "avg": 1564.82,
+              "p50": 1564.76,
+              "p95": 1566.08,
+              "p99": 1566.25,
+              "max": 1566.4
+            },
+            "moveSenderAckMs": {
+              "count": 1000,
+              "min": 10.26,
+              "avg": 583.44,
+              "p50": 206.17,
+              "p95": 1762.26,
+              "p99": 1903.42,
+              "max": 1907.31
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 1000,
+              "min": 10.2,
+              "avg": 583.36,
+              "p50": 206.15,
+              "p95": 1762.25,
+              "p99": 1903.4,
+              "max": 1907.29
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 7,
+              "min": 0.41,
+              "avg": 3.85,
+              "p50": 0.6,
+              "p95": 23.1,
+              "p99": 23.1,
+              "max": 23.1
+            },
+            "serverRssMb": {
+              "count": 7,
+              "min": 152.1,
+              "avg": 155.81,
+              "p50": 156.2,
+              "p95": 158.4,
+              "p99": 158.4,
+              "max": 158.4
+            },
+            "redisUsedMemoryMb": {
+              "count": 7,
+              "min": 3.93,
+              "avg": 3.93,
+              "p50": 3.93,
+              "p95": 3.93,
+              "p99": 3.93,
+              "max": 3.93
+            },
+            "redisOpsPerSec": {
+              "count": 7,
+              "min": 0,
+              "avg": 0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0
+            }
+          }
+        },
+        {
+          "targetConnections": 500,
+          "targetGames": 250,
+          "successfulConnections": 500,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 500,
+          "activeGamesCreated": 250,
+          "completedGames": 250,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 2750,
+          "totalMessagesReceived": 5619,
+          "totalMessagesProcessed": 8369,
+          "messagesPerSecOverall": 407.5,
+          "messagesPerSecGameplayPhase": 573.1,
+          "stageDurationSec": 20.54,
+          "gameplayDurationSec": 10.47,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 500,
+              "min": 21.61,
+              "avg": 452.49,
+              "p50": 185.01,
+              "p95": 1700.84,
+              "p99": 1889.55,
+              "max": 2005.44
+            },
+            "gameInitMs": {
+              "count": 500,
+              "min": 1820.67,
+              "avg": 1824.08,
+              "p50": 1824.72,
+              "p95": 1827.12,
+              "p99": 1827.42,
+              "max": 1827.47
+            },
+            "moveSenderAckMs": {
+              "count": 2000,
+              "min": 11.94,
+              "avg": 1153.61,
+              "p50": 1562.7,
+              "p95": 2000.24,
+              "p99": 2009.56,
+              "max": 2010.53
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 2000,
+              "min": 11.93,
+              "avg": 1154.38,
+              "p50": 1562.72,
+              "p95": 2000.22,
+              "p99": 2009.57,
+              "max": 2010.52
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 12,
+              "min": 0.39,
+              "avg": 2.81,
+              "p50": 0.54,
+              "p95": 20.28,
+              "p99": 20.28,
+              "max": 20.28
+            },
+            "serverRssMb": {
+              "count": 12,
+              "min": 157.4,
+              "avg": 162.76,
+              "p50": 160.7,
+              "p95": 167.3,
+              "p99": 167.3,
+              "max": 167.3
+            },
+            "redisUsedMemoryMb": {
+              "count": 12,
+              "min": 3.93,
+              "avg": 3.93,
+              "p50": 3.93,
+              "p95": 3.93,
+              "p99": 3.93,
+              "max": 3.93
+            },
+            "redisOpsPerSec": {
+              "count": 12,
+              "min": 0,
+              "avg": 0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0
+            }
+          }
+        },
+        {
+          "targetConnections": 1000,
+          "targetGames": 500,
+          "successfulConnections": 1000,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 1000,
+          "activeGamesCreated": 500,
+          "completedGames": 500,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 5500,
+          "totalMessagesReceived": 11392,
+          "totalMessagesProcessed": 16892,
+          "messagesPerSecOverall": 591.4,
+          "messagesPerSecGameplayPhase": 829.2,
+          "stageDurationSec": 28.56,
+          "gameplayDurationSec": 14.47,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 1000,
+              "min": 6.16,
+              "avg": 466.19,
+              "p50": 106.12,
+              "p95": 1802.2,
+              "p99": 1850.74,
+              "max": 1851.3
+            },
+            "gameInitMs": {
+              "count": 1000,
+              "min": 1790.03,
+              "avg": 3118.2,
+              "p50": 3517.11,
+              "p95": 3518.69,
+              "p99": 3519.29,
+              "max": 3520.1
+            },
+            "moveSenderAckMs": {
+              "count": 4000,
+              "min": 15.8,
+              "avg": 1584.35,
+              "p50": 2000.36,
+              "p95": 2007.15,
+              "p99": 2010.87,
+              "max": 2012.52
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 4000,
+              "min": 15.82,
+              "avg": 1584.39,
+              "p50": 2000.36,
+              "p95": 2007.16,
+              "p99": 2010.88,
+              "max": 2012.52
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 16,
+              "min": 0.37,
+              "avg": 5.34,
+              "p50": 1.21,
+              "p95": 24.94,
+              "p99": 24.94,
+              "max": 24.94
+            },
+            "serverRssMb": {
+              "count": 16,
+              "min": 164.8,
+              "avg": 177.89,
+              "p50": 178.3,
+              "p95": 186.8,
+              "p99": 186.8,
+              "max": 186.8
+            },
+            "redisUsedMemoryMb": {
+              "count": 16,
+              "min": 3.93,
+              "avg": 3.93,
+              "p50": 3.93,
+              "p95": 3.93,
+              "p99": 3.93,
+              "max": 3.93
+            },
+            "redisOpsPerSec": {
+              "count": 16,
+              "min": 0,
+              "avg": 0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0
+            }
+          }
+        }
+      ]
+    },
+    "scalabilityCloudflareStandard2_1vCpu": {
+      "testName": "progressive_scalability_benchmark",
+      "timestamp": "2026-12-04T12:21:26.637Z",
+      "environment": "docker-container-gambit-bench-cf-std2",
+      "stages": [
+        {
+          "targetConnections": 50,
+          "targetGames": 25,
+          "successfulConnections": 50,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 50,
+          "activeGamesCreated": 25,
+          "completedGames": 25,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 275,
+          "totalMessagesReceived": 575,
+          "totalMessagesProcessed": 850,
+          "messagesPerSecOverall": 2013.9,
+          "messagesPerSecGameplayPhase": 3057.6,
+          "stageDurationSec": 0.42,
+          "gameplayDurationSec": 0.2,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 50,
+              "min": 100.86,
+              "avg": 118.98,
+              "p50": 111.67,
+              "p95": 139.65,
+              "p99": 140.24,
+              "max": 140.24
+            },
+            "gameInitMs": {
+              "count": 50,
+              "min": 17.78,
+              "avg": 55.32,
+              "p50": 56.59,
+              "p95": 60.48,
+              "p99": 60.57,
+              "max": 60.57
+            },
+            "moveSenderAckMs": {
+              "count": 200,
+              "min": 4.76,
+              "avg": 15.4,
+              "p50": 9.59,
+              "p95": 59.35,
+              "p99": 62.68,
+              "max": 62.96
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 200,
+              "min": 4.75,
+              "avg": 15.41,
+              "p50": 9.57,
+              "p95": 59.37,
+              "p99": 62.67,
+              "max": 62.94
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 2,
+              "min": 0.68,
+              "avg": 0.7,
+              "p50": 0.68,
+              "p95": 0.72,
+              "p99": 0.72,
+              "max": 0.72
+            },
+            "serverRssMb": {
+              "count": 2,
+              "min": 50.3,
+              "avg": 64.2,
+              "p50": 50.3,
+              "p95": 78.1,
+              "p99": 78.1,
+              "max": 78.1
+            },
+            "redisUsedMemoryMb": {
+              "count": 2,
+              "min": 3.93,
+              "avg": 3.93,
+              "p50": 3.93,
+              "p95": 3.93,
+              "p99": 3.93,
+              "max": 3.93
+            },
+            "redisOpsPerSec": {
+              "count": 2,
+              "min": 0,
+              "avg": 1.5,
+              "p50": 0,
+              "p95": 3,
+              "p99": 3,
+              "max": 3
+            }
+          }
+        },
+        {
+          "targetConnections": 100,
+          "targetGames": 50,
+          "successfulConnections": 100,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 100,
+          "activeGamesCreated": 50,
+          "completedGames": 50,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 550,
+          "totalMessagesReceived": 1146,
+          "totalMessagesProcessed": 1696,
+          "messagesPerSecOverall": 5295.2,
+          "messagesPerSecGameplayPhase": 7990.9,
+          "stageDurationSec": 0.32,
+          "gameplayDurationSec": 0.15,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 100,
+              "min": 19.91,
+              "avg": 34.33,
+              "p50": 32.38,
+              "p95": 48,
+              "p99": 49.37,
+              "max": 49.58
+            },
+            "gameInitMs": {
+              "count": 100,
+              "min": 15.84,
+              "avg": 48.61,
+              "p50": 22.11,
+              "p95": 82.57,
+              "p99": 82.8,
+              "max": 82.82
+            },
+            "moveSenderAckMs": {
+              "count": 400,
+              "min": 3.99,
+              "avg": 15.47,
+              "p50": 12.13,
+              "p95": 43.01,
+              "p99": 44.77,
+              "max": 46.23
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 400,
+              "min": 4.05,
+              "avg": 15.48,
+              "p50": 12.14,
+              "p95": 42.98,
+              "p99": 44.75,
+              "max": 46.22
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 2,
+              "min": 0.55,
+              "avg": 0.6,
+              "p50": 0.55,
+              "p95": 0.65,
+              "p99": 0.65,
+              "max": 0.65
+            },
+            "serverRssMb": {
+              "count": 2,
+              "min": 77.7,
+              "avg": 95.75,
+              "p50": 77.7,
+              "p95": 113.8,
+              "p99": 113.8,
+              "max": 113.8
+            },
+            "redisUsedMemoryMb": {
+              "count": 2,
+              "min": 3.93,
+              "avg": 3.93,
+              "p50": 3.93,
+              "p95": 3.93,
+              "p99": 3.93,
+              "max": 3.93
+            },
+            "redisOpsPerSec": {
+              "count": 2,
+              "min": 0,
+              "avg": 0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0
+            }
+          }
+        },
+        {
+          "targetConnections": 250,
+          "targetGames": 125,
+          "successfulConnections": 250,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 250,
+          "activeGamesCreated": 125,
+          "completedGames": 125,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 1375,
+          "totalMessagesReceived": 2857,
+          "totalMessagesProcessed": 4232,
+          "messagesPerSecOverall": 1901.6,
+          "messagesPerSecGameplayPhase": 1590.2,
+          "stageDurationSec": 2.23,
+          "gameplayDurationSec": 1.89,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 250,
+              "min": 11.19,
+              "avg": 33.41,
+              "p50": 30.43,
+              "p95": 68.55,
+              "p99": 71.34,
+              "max": 71.47
+            },
+            "gameInitMs": {
+              "count": 250,
+              "min": 89.11,
+              "avg": 101.49,
+              "p50": 101.22,
+              "p95": 111.48,
+              "p99": 111.89,
+              "max": 112.03
+            },
+            "moveSenderAckMs": {
+              "count": 1000,
+              "min": 6.61,
+              "avg": 223.48,
+              "p50": 30.32,
+              "p95": 1557.23,
+              "p99": 1561.96,
+              "max": 1564.84
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 1000,
+              "min": 6.65,
+              "avg": 223.48,
+              "p50": 30.34,
+              "p95": 1557.22,
+              "p99": 1561.99,
+              "max": 1564.82
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 3,
+              "min": 0.7,
+              "avg": 0.86,
+              "p50": 0.76,
+              "p95": 1.12,
+              "p99": 1.12,
+              "max": 1.12
+            },
+            "serverRssMb": {
+              "count": 3,
+              "min": 113.5,
+              "avg": 121.9,
+              "p50": 121,
+              "p95": 131.2,
+              "p99": 131.2,
+              "max": 131.2
+            },
+            "redisUsedMemoryMb": {
+              "count": 3,
+              "min": 3.93,
+              "avg": 3.93,
+              "p50": 3.93,
+              "p95": 3.93,
+              "p99": 3.93,
+              "max": 3.93
+            },
+            "redisOpsPerSec": {
+              "count": 3,
+              "min": 0,
+              "avg": 0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0
+            }
+          }
+        },
+        {
+          "targetConnections": 500,
+          "targetGames": 250,
+          "successfulConnections": 500,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 500,
+          "activeGamesCreated": 250,
+          "completedGames": 250,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 2750,
+          "totalMessagesReceived": 5741,
+          "totalMessagesProcessed": 8491,
+          "messagesPerSecOverall": 2028.4,
+          "messagesPerSecGameplayPhase": 2762.9,
+          "stageDurationSec": 4.19,
+          "gameplayDurationSec": 2.17,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 500,
+              "min": 8.27,
+              "avg": 33.58,
+              "p50": 20.95,
+              "p95": 71.51,
+              "p99": 76.24,
+              "max": 76.76
+            },
+            "gameInitMs": {
+              "count": 500,
+              "min": 1603.77,
+              "avg": 1606.49,
+              "p50": 1606.86,
+              "p95": 1607.48,
+              "p99": 1607.57,
+              "max": 1607.61
+            },
+            "moveSenderAckMs": {
+              "count": 2000,
+              "min": 17.63,
+              "avg": 252.73,
+              "p50": 72.98,
+              "p95": 1553.73,
+              "p99": 1566.8,
+              "max": 1569.88
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 2000,
+              "min": 17.69,
+              "avg": 252.73,
+              "p50": 72.99,
+              "p95": 1553.72,
+              "p99": 1566.81,
+              "max": 1569.89
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 4,
+              "min": 0.47,
+              "avg": 0.71,
+              "p50": 0.56,
+              "p95": 1.25,
+              "p99": 1.25,
+              "max": 1.25
+            },
+            "serverRssMb": {
+              "count": 4,
+              "min": 129.4,
+              "avg": 132.9,
+              "p50": 130.6,
+              "p95": 138.6,
+              "p99": 138.6,
+              "max": 138.6
+            },
+            "redisUsedMemoryMb": {
+              "count": 4,
+              "min": 3.93,
+              "avg": 3.93,
+              "p50": 3.93,
+              "p95": 3.93,
+              "p99": 3.93,
+              "max": 3.93
+            },
+            "redisOpsPerSec": {
+              "count": 4,
+              "min": 0,
+              "avg": 0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0
+            }
+          }
+        },
+        {
+          "targetConnections": 1000,
+          "targetGames": 500,
+          "successfulConnections": 1000,
+          "failedConnections": 0,
+          "connectionSuccessRatePct": 100,
+          "peakActiveConnections": 1000,
+          "activeGamesCreated": 500,
+          "completedGames": 500,
+          "unexpectedDisconnects": 0,
+          "errors": 0,
+          "errorRatePct": 0,
+          "totalMessagesSent": 5500,
+          "totalMessagesReceived": 11412,
+          "totalMessagesProcessed": 16912,
+          "messagesPerSecOverall": 2090.5,
+          "messagesPerSecGameplayPhase": 2103.7,
+          "stageDurationSec": 8.09,
+          "gameplayDurationSec": 5.7,
+          "latency": {
+            "connectionEstablishMs": {
+              "count": 1000,
+              "min": 6.9,
+              "avg": 67.7,
+              "p50": 15.26,
+              "p95": 59.48,
+              "p99": 1525.28,
+              "max": 1525.44
+            },
+            "gameInitMs": {
+              "count": 1000,
+              "min": 223.92,
+              "avg": 275.21,
+              "p50": 265.08,
+              "p95": 329.8,
+              "p99": 332.22,
+              "max": 332.92
+            },
+            "moveSenderAckMs": {
+              "count": 4000,
+              "min": 7.28,
+              "avg": 528.92,
+              "p50": 152.52,
+              "p95": 1640.98,
+              "p99": 1774.85,
+              "max": 1780.1
+            },
+            "moveOpponentDeliveryMs": {
+              "count": 4000,
+              "min": 7.32,
+              "avg": 528.93,
+              "p50": 152.58,
+              "p95": 1641,
+              "p99": 1774.86,
+              "max": 1780.08
+            }
+          },
+          "resources": {
+            "serverCpuPct": {
+              "count": 6,
+              "min": 0.51,
+              "avg": 0.76,
+              "p50": 0.63,
+              "p95": 1.46,
+              "p99": 1.46,
+              "max": 1.46
+            },
+            "serverRssMb": {
+              "count": 6,
+              "min": 138.8,
+              "avg": 148.97,
+              "p50": 148.3,
+              "p95": 157.2,
+              "p99": 157.2,
+              "max": 157.2
+            },
+            "redisUsedMemoryMb": {
+              "count": 6,
+              "min": 3.93,
+              "avg": 3.93,
+              "p50": 3.93,
+              "p95": 3.93,
+              "p99": 3.93,
+              "max": 3.93
+            },
+            "redisOpsPerSec": {
+              "count": 6,
+              "min": 0,
+              "avg": 0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0
+            }
+          }
+        }
+      ]
+    },
+    "containerInternalMetrics1vCpu": {
+      "ok": true,
+      "data": {
+        "uptimeSec": 41,
+        "process": {
+          "cpuPct": 13.01,
+          "rssMb": 202.8,
+          "heapUsedMb": 53.96,
+          "heapTotalMb": 120.77,
+          "eventLoopDelayMs": {
+            "p50": 22.25,
+            "p95": 25.28,
+            "p99": 48.89,
+            "max": 106.23
+          }
+        },
+        "gauges": {
+          "ws_connections_active": 0,
+          "ws_unique_users_active": 0,
+          "active_games": 0,
+          "owned_games_total": 950,
+          "queue_depth": 0,
+          "db_pool_total": 20,
+          "db_pool_idle": 20,
+          "db_pool_waiting": 0,
+          "dlq_pending_games": 0
+        },
+        "counters": {
+          "moves_accepted_total": 7600,
+          "moves_rejected_total": 0,
+          "moves_duplicate_total": 0,
+          "moves_failed_persist_total": 0,
+          "games_started_total": 950,
+          "games_finished_total": 950,
+          "games_recovered_total": 0,
+          "dlq_enqueued_total": 0,
+          "dlq_flushed_total": 0,
+          "ws_connections_total": 1900,
+          "ws_disconnects_total": 1900,
+          "ws_limit_rejections_total": 0,
+          "auth_failures_total": 0,
+          "rate_limit_triggers_total": 0,
+          "ticket_replay_attempts_total": 0,
+          "unauthorized_game_actions_total": 0
+        },
+        "histograms": {
+          "move_validation_ms": {
+            "count": 7600,
+            "avg": 0.09,
+            "p50": 0.06,
+            "p95": 0.11,
+            "p99": 0.16,
+            "max": 36.36
+          },
+          "move_commit_db_ms": {
+            "count": 8550,
+            "avg": 88.19,
+            "p50": 214.1,
+            "p95": 293.69,
+            "p99": 294.7,
+            "max": 294.91
+          },
+          "move_commit_redis_ms": {
+            "count": 10450,
+            "avg": 5.68,
+            "p50": 10.46,
+            "p95": 32.08,
+            "p99": 36.42,
+            "max": 133.06
+          },
+          "move_delivery_ms": {
+            "count": 7600,
+            "avg": 87.01,
+            "p50": 214.27,
+            "p95": 293.86,
+            "p99": 294.82,
+            "max": 295
+          },
+          "auth_ticket_ms": {
+            "count": 1900,
+            "avg": 8.9,
+            "p50": 4.99,
+            "p95": 31.03,
+            "p99": 32.09,
+            "max": 69.99
+          },
+          "ws_upgrade_ms": {
+            "count": 1900,
+            "avg": 3.96,
+            "p50": 1.49,
+            "p95": 38.89,
+            "p99": 39.01,
+            "max": 52.67
+          },
+          "pg_query_ms": {
+            "count": 14252,
+            "avg": 65.14,
+            "p50": 214.1,
+            "p95": 293.69,
+            "p99": 294.7,
+            "max": 294.91
+          },
+          "redis_op_ms": {
+            "count": 10450,
+            "avg": 5.64,
+            "p50": 10.33,
+            "p95": 31.96,
+            "p99": 36.27,
+            "max": 132.54
+          }
+        }
+      }
+    },
+    "faultTolerance": {
+      "testName": "fault_tolerance_and_reliability",
+      "timestamp": "2026-12-04T12:01:05.538Z",
+      "environment": "local-staging-docker-redis7-postgres17",
+      "tests": {
+        "redisFailure": {
+          "pauseTest": {
+            "deliveredDuringOutage": true,
+            "deliveredAfterUnpause": false,
+            "redisRecoveryMs": 5042.6,
+            "snapshotMovesAfterUnpause": 3,
+            "subsequentMovePly4Worked": true
+          },
+          "restartWipeTest": {
+            "serverRecoveredHealth": true,
+            "healthRecoveryMs": 2464.5,
+            "redisRestartFunctionalRecoveryMs": 2464.5,
+            "redisSnapshotPreservedAfterEphemeralRestart": true
+          },
+          "finding": "During a brief Redis pause, ioredis queues commands and flushes the commit once Redis unpauses. After a Redis restart with ephemeral config (`--save '' --appendonly no`), `/health` returns 200 immediately while `instances=0` — matchmaking and room joins fail until the next heartbeat `tick()` (`HEARTBEAT_MS`, 5s in prod) repopulates `gambit:instances`, and 100% of live game snapshots, queues, and tickets are wiped."
+        },
+        "gameServerFailure": {
+          "socketsDroppedOnCrash": true,
+          "redisCompletelyWipedDuringCrash": true,
+          "serverRestartHealthMs": 697.9,
+          "serverRecovered": true,
+          "resyncedMoveCount": 3,
+          "resyncedSans": [
+            "d4",
+            "d5",
+            "c4"
+          ],
+          "bothPlayersResyncedIdentically": true,
+          "continuedGameplayAfterRestart": true,
+          "acceptedMovesLostAfterFullContainerAndRedisWipe": 0,
+          "finding": "Even when BOTH Node.js (SIGKILL) AND ephemeral Redis (container restart wipe) fail simultaneously, GameManager.recoverActiveGamesFromDb() restores 100% of active games, exact clocks, and move history from PostgreSQL `active_games` with 0 lost accepted moves."
+        },
+        "postgresFailure": {
+          "healthStatusDuringPgOutage": 504,
+          "healthRecoveredTo200": true,
+          "unpersistedMoveRejectedOrHeldDuringOutage": true,
+          "ply2SucceededAfterRecovery": true,
+          "gameDurablyPersistedAfterPgUnpause": true,
+          "pgRecoveryMs": 56.1,
+          "finding": "During a PostgreSQL outage, /health refuses to report 200 OK, durableMoves prevents acknowledging unpersisted moves (avoiding silent data loss), and once PostgreSQL recovers the game resumes and persists cleanly."
+        },
+        "massNetworkInterruption": {
+          "totalClientsDropped": 50,
+          "reconnectedCount": 50,
+          "reconnectionSuccessPct": 100,
+          "stateConsistentClients": 50,
+          "stateConsistencyPct": 100,
+          "reconnectionLatencyMs": {
+            "count": 50,
+            "min": 10.7,
+            "avg": 26.94,
+            "p50": 16.42,
+            "p95": 44.15,
+            "p99": 44.46,
+            "max": 44.46
+          }
+        }
+      }
+    },
+    "securityAndConsistency": {
+      "testName": "consistency_and_security_audit",
+      "timestamp": "2026-12-04T12:06:12.841Z",
+      "environment": "local-staging-docker-redis7-postgres17",
+      "checks": [
+        {
+          "name": "Unauthenticated WebSocket upgrade rejected",
+          "category": "security",
+          "passed": true,
+          "details": {
+            "statusCode": 401
+          }
+        },
+        {
+          "name": "Forged JWT rejected on HTTP and WebSocket",
+          "category": "security",
+          "passed": true,
+          "details": {
+            "httpStatus": 401,
+            "wsStatus": 401
+          }
+        },
+        {
+          "name": "Single-use WebSocket ticket replay rejected",
+          "category": "security",
+          "passed": true,
+          "details": {
+            "replayStatus": 401
+          }
+        },
+        {
+          "name": "Revoked session rejected after logout",
+          "category": "security",
+          "passed": true,
+          "details": {
+            "status": 401
+          }
+        },
+        {
+          "name": "Concurrent conflicting & replayed moves produce exactly 1 accepted ply and 0 duplicates",
+          "category": "consistency",
+          "passed": true,
+          "details": {
+            "acceptedMovesCount": 1,
+            "firstSan": "e4",
+            "rejectedCount": 12
+          }
+        },
+        {
+          "name": "Opponent piece moves and illegal chess moves rejected server-side",
+          "category": "consistency",
+          "passed": true,
+          "details": {
+            "movesAfterIllegal": 1,
+            "rejectReasons": [
+              "Illegal move",
+              "Illegal move"
+            ]
+          }
+        },
+        {
+          "name": "Cross-game isolation blocks non-participant moves, resign, abort, and chat",
+          "category": "security",
+          "passed": true,
+          "details": {
+            "intruderCausedMutation": false
+          }
+        },
+        {
+          "name": "Malformed messages rejected and oversized (>8 KiB) payload disconnects client",
+          "category": "security",
+          "passed": true,
+          "details": {
+            "malformedErr": true,
+            "oversizedCloseCode": 1009
+          }
+        },
+        {
+          "name": "Final authoritative board position, move history, and PostgreSQL record match 100%",
+          "category": "consistency",
+          "passed": true,
+          "details": {
+            "plies": 6,
+            "sans": [
+              "e4",
+              "e5",
+              "Nf3",
+              "Nc6",
+              "Bc4",
+              "Nf6"
+            ],
+            "finalFen": "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+            "dbResult": "0-1"
+          }
+        },
+        {
+          "name": "WebSocket message flooding rate-limited and terminated with close code 1008",
+          "category": "security",
+          "passed": true,
+          "details": {
+            "closeCode": 1008,
+            "closeReason": "Rate limit exceeded",
+            "pongsReceivedOutOf60": 0
+          }
+        },
+        {
+          "name": "HTTP /api/auth/guest enforces 20/min per-IP rate limit (429)",
+          "category": "security",
+          "passed": true,
+          "details": {
+            "okCount": 20,
+            "rateLimited429Count": 5
+          }
+        },
+        {
+          "name": "POST /api/auth/ticket enforces per-user & per-IP rate limiting (429)",
+          "category": "security",
+          "passed": true,
+          "details": {
+            "ok200Count": 19,
+            "rateLimited429Count": 16
+          }
+        },
+        {
+          "name": "Per-user concurrent WebSocket cap enforced (MAX_WS_PER_USER=5)",
+          "category": "security",
+          "passed": true,
+          "details": {
+            "simultaneousOpenSocketsForOneUser": 5,
+            "rejectedAttempts": 5
+          }
+        }
+      ]
+    },
+    "liveProductionProbe": {
+      "testName": "live_production_safe_probe",
+      "timestamp": "2026-12-04T12:55:59.057Z",
+      "environment": "production-cloudflare-worker-container-neon",
+      "target": "https://chessandwhatever.codealisha99.workers.dev",
+      "containerInstanceId": "94cbd0bdcd7539050705077ecfa8f25adb1ec07963ec6b0c057bab35037d083-1-d4e941",
+      "http": {
+        "healthMs": {
+          "count": 20,
+          "min": 312.63,
+          "avg": 372.72,
+          "p50": 333.28,
+          "p95": 558.13,
+          "p99": 683.69,
+          "max": 683.69
+        },
+        "statsMs": {
+          "count": 20,
+          "min": 165.64,
+          "avg": 196.91,
+          "p50": 183.06,
+          "p95": 255.76,
+          "p99": 336.88,
+          "max": 336.88
+        },
+        "guestCreateMs": {
+          "count": 2,
+          "min": 504.37,
+          "avg": 524.5,
+          "p50": 504.37,
+          "p95": 544.63,
+          "p99": 544.63,
+          "max": 544.63
+        },
+        "ticketIssuanceMs": {
+          "count": 8,
+          "min": 315.51,
+          "avg": 772.99,
+          "p50": 653.17,
+          "p95": 1662.5,
+          "p99": 1662.5,
+          "max": 1662.5
+        }
+      },
+      "websocket": {
+        "connectMs": {
+          "count": 8,
+          "min": 181.22,
+          "avg": 195.96,
+          "p50": 187.11,
+          "p95": 228.61,
+          "p99": 228.61,
+          "max": 228.61
+        },
+        "pingPongRttMs": {
+          "count": 25,
+          "min": 160.05,
+          "avg": 203.94,
+          "p50": 178.1,
+          "p95": 335.75,
+          "p99": 379.24,
+          "max": 379.24
+        },
+        "gameInitMs": 1176.76,
+        "moveSenderAckMs": {
+          "count": 16,
+          "min": 317.89,
+          "avg": 402.61,
+          "p50": 382.86,
+          "p95": 525.44,
+          "p99": 525.44,
+          "max": 525.44
+        },
+        "moveOpponentDeliveryMs": {
+          "count": 16,
+          "min": 317.85,
+          "avg": 402.52,
+          "p50": 382.95,
+          "p95": 527.77,
+          "p99": 527.77,
+          "max": 527.77
+        }
+      },
+      "securitySpotCheck": {
+        "unauthMeStatus": 401,
+        "unauthTicketStatus": 401,
+        "disallowedOriginPreflightStatus": 403
+      }
+    },
+    "liveProductionMetrics": {
+      "ok": true,
+      "data": {
+        "uptimeSec": 684,
+        "process": {
+          "cpuPct": 0.54,
+          "rssMb": 108.73,
+          "heapUsedMb": 25.63,
+          "heapTotalMb": 27.21,
+          "eventLoopDelayMs": {
+            "p50": 20.12,
+            "p95": 20.17,
+            "p99": 20.5,
+            "max": 199.88
+          }
+        },
+        "gauges": {
+          "ws_connections_active": 5,
+          "ws_unique_users_active": 4,
+          "active_games": 0,
+          "owned_games_total": 17,
+          "queue_depth": 0,
+          "db_pool_total": 2,
+          "db_pool_idle": 2,
+          "db_pool_waiting": 0,
+          "dlq_pending_games": 0
+        },
+        "counters": {
+          "moves_accepted_total": 38,
+          "moves_rejected_total": 1,
+          "moves_duplicate_total": 0,
+          "moves_failed_persist_total": 0,
+          "games_started_total": 17,
+          "games_finished_total": 17,
+          "games_recovered_total": 0,
+          "dlq_enqueued_total": 0,
+          "dlq_flushed_total": 0,
+          "ws_connections_total": 41,
+          "ws_disconnects_total": 36,
+          "ws_limit_rejections_total": 0,
+          "auth_failures_total": 14,
+          "rate_limit_triggers_total": 6,
+          "ticket_replay_attempts_total": 2,
+          "unauthorized_game_actions_total": 0
+        },
+        "histograms": {
+          "move_validation_ms": {
+            "count": 39,
+            "avg": 0.77,
+            "p50": 0.4,
+            "p95": 3.05,
+            "p99": 3.18,
+            "max": 3.18
+          },
+          "move_commit_db_ms": {
+            "count": 55,
+            "avg": 153.77,
+            "p50": 149.67,
+            "p95": 162.29,
+            "p99": 168.3,
+            "max": 168.3
+          },
+          "move_commit_redis_ms": {
+            "count": 92,
+            "avg": 0.68,
+            "p50": 0.48,
+            "p95": 1.87,
+            "p99": 2.86,
+            "max": 2.86
+          },
+          "move_delivery_ms": {
+            "count": 38,
+            "avg": 155.29,
+            "p50": 151.46,
+            "p95": 165.39,
+            "p99": 165.47,
+            "max": 165.47
+          },
+          "auth_ticket_ms": {
+            "count": 42,
+            "avg": 265.03,
+            "p50": 150.46,
+            "p95": 1098.06,
+            "p99": 1144.46,
+            "max": 1144.46
+          },
+          "ws_upgrade_ms": {
+            "count": 41,
+            "avg": 1,
+            "p50": 0.93,
+            "p95": 1.44,
+            "p99": 2.34,
+            "max": 2.34
+          },
+          "pg_query_ms": {
+            "count": 343,
+            "avg": 200.01,
+            "p50": 148.6,
+            "p95": 1031.76,
+            "p99": 1127.1,
+            "max": 1143.38
+          },
+          "redis_op_ms": {
+            "count": 92,
+            "avg": 0.66,
+            "p50": 0.48,
+            "p95": 1.86,
+            "p99": 2.85,
+            "max": 2.85
+          }
+        }
+      }
+    }
+  }
+}
