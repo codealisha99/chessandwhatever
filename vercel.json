@@ -4,6 +4,8 @@
   "buildCommand": "npm --prefix frontend run build",
   "outputDirectory": "frontend/dist",
   "rewrites": [
+    { "source": "/api/(.*)", "destination": "https://chessandwhatever.codealisha99.workers.dev/api/$1" },
+    { "source": "/health", "destination": "https://chessandwhatever.codealisha99.workers.dev/health" },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
   "headers": [

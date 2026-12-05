@@ -115,6 +115,38 @@ export interface ApiInit {
   body?: unknown
   timeoutMs?: number
   retryDelaysMs?: number[]
+  /** Override base origin in tests; defaults to API_BASE. */
+  baseUrl?: string
+}
+
+async function fetchOnce(
+  url: string,
+  method: string,
+  hasBody: boolean,
+  body: unknown,
+  token: string | null,
+  timeoutMs: number,
+): Promise<{ res: Response | null; err: unknown; timedOut: boolean }> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const res = await fetch(url, {
+      method,
+      cache: 'no-store',
+      headers: {
+        ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: hasBody ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
+    })
+    clearTimeout(timer)
+    return { res, err: null, timedOut: false }
+  } catch (err) {
+    clearTimeout(timer)
+    const timedOut = err instanceof DOMException ? err.name === 'AbortError' : (err as { name?: string })?.name === 'AbortError'
+    return { res: null, err, timedOut }
+  }
 }
 
 export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
@@ -125,51 +157,59 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
   const timeoutMs = init.timeoutMs ?? (isSessionInit ? SESSION_TIMEOUT_MS : DEFAULT_TIMEOUT_MS)
   const maxAttempts = isRetryable(path, method) ? retryDelays.length + 1 : 1
   const hasBody = init.body !== undefined
+  const base = (init.baseUrl ?? API_BASE).replace(/\/$/, '')
 
   let res: Response | null = null
   let lastTimedOut = false
+  let lastErr: unknown = null
+  let useSameOriginFallback = false
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), timeoutMs)
-    try {
-      lastTimedOut = false
-      res = await fetch(`${API_BASE}/api${path}`, {
-        method,
-        headers: {
-          ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: hasBody ? JSON.stringify(init.body) : undefined,
-        signal: controller.signal,
-      })
-      clearTimeout(timer)
+    const targetUrl = useSameOriginFallback ? `/api${path}` : `${base}/api${path}`
+    const outcome = await fetchOnce(targetUrl, method, hasBody, init.body, token, timeoutMs)
+    res = outcome.res
+    lastTimedOut = outcome.timedOut
+    lastErr = outcome.err
+
+    if (res) {
       if (!TRANSIENT_STATUSES.has(res.status) || attempt === maxAttempts - 1) break
-    } catch (err) {
-      clearTimeout(timer)
-      res = null
-      lastTimedOut = err instanceof DOMException ? err.name === 'AbortError' : (err as { name?: string })?.name === 'AbortError'
-      if (attempt === maxAttempts - 1) {
+    } else {
+      // If direct cross-origin API_BASE fails with a non-timeout transport/CORS error (e.g. WebKit
+      // "Load failed" on mobile networks blocking *.workers.dev), fall back to the same-origin
+      // Vercel /api/* proxy rewrite without weakening auth or rate limiting on healthy networks.
+      const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+      if (!lastTimedOut && !offline && !useSameOriginFallback && base !== '') {
+        const fallback = await fetchOnce(`/api${path}`, method, hasBody, init.body, token, timeoutMs)
+        const ct = fallback.res?.headers?.get('content-type') ?? ''
+        if (fallback.res && ct.includes('application/json')) {
+          useSameOriginFallback = true
+          res = fallback.res
+          lastTimedOut = false
+          lastErr = null
+          if (!TRANSIENT_STATUSES.has(res.status) || attempt === maxAttempts - 1) break
+        }
+      }
+
+      if (!res && attempt === maxAttempts - 1) {
         if (lastTimedOut) {
           throw new ApiError(
             0,
             path === '/auth/guest'
-              ? 'Guest session setup timed out while the game server was waking up. Please try again.'
+              ? 'Guest session setup timed out while contacting the game server. Please try again.'
               : 'Request timed out while contacting the game server. Please try again.',
             'NETWORK_TIMEOUT',
           )
         }
-        const offline = typeof navigator !== 'undefined' && navigator.onLine === false
         if (offline) {
           throw new ApiError(0, 'You appear to be offline. Check your internet connection and try again.', 'NETWORK_ERROR')
         }
-        const cause = err instanceof Error && err.message ? err.message : ''
+        const cause = lastErr instanceof Error && lastErr.message ? lastErr.message : ''
         if (path === '/auth/guest') {
           throw new ApiError(
             0,
             cause
-              ? `Network error while starting guest session (${cause}). The game server may be restarting — please try again.`
-              : 'Network error while starting guest session. The game server may be restarting — please try again.',
+              ? `Could not reach the game server from this network or browser (${cause}). If you are on mobile data or an in-app browser, try Safari/Chrome or switching networks.`
+              : 'Could not reach the game server from this network or browser. Try Safari/Chrome or switching networks.',
             'GUEST_INIT_FAILED',
           )
         }

@@ -2,8 +2,8 @@ import { History, UserX } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { GameRow, RatingChart } from '../components/GameRow'
-import { formatRating, ratingHistory } from '../lib/chess'
-import { Avatar, EmptyState, Spinner } from '../components/ui'
+import { formatRating, isProvisionalRating, ratingHistory } from '../lib/chess'
+import { Avatar, EmptyState, ProvisionalBadge, Spinner } from '../components/ui'
 import { api } from '../lib/api'
 import type { GameSummary, User } from '../lib/types'
 
@@ -47,8 +47,15 @@ export default function Profile() {
         </div>
         <div className="text-right">
           <div className="digits text-[clamp(4rem,9vw,6rem)] leading-[0.85] text-[#C41219]">{formatRating(user.rating, user.games)}</div>
-          <div className="mt-2 text-[13px] font-semibold text-ink-400">
-            {user.games === 0 ? 'No rated games' : user.games < 20 ? `Provisional (${user.games} games), peak ${peak}` : `Rating, peak ${peak}`}
+          <div className="mt-2 flex flex-wrap items-center justify-end gap-2 text-[13px] font-semibold text-ink-400">
+            {isProvisionalRating(user.games) && <ProvisionalBadge games={user.games} />}
+            <span>
+              {user.games === 0
+                ? 'No rated games'
+                : isProvisionalRating(user.games)
+                  ? `${user.games} ${user.games === 1 ? 'game' : 'games'} · Peak ${peak}`
+                  : `Rating · Peak ${peak}`}
+            </span>
           </div>
         </div>
       </div>

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, mock, test } from "node:test";
 import { Game } from "./Game.ts";
+import { eloDelta } from "./elo.ts";
 import { metrics } from "./metrics.ts";
 import { parseClientMessage, parseTimeControl, TIME_CONTROLS } from "./protocol.ts";
 import { closeRedis, rateLimited, redis } from "./redis.ts";
@@ -137,4 +138,15 @@ test("game.view exposes games count and isGuest flags so unrated guests are neve
   assert.equal(view.black.games, 24);
   assert.equal(view.black.isGuest, false);
   game.dispose();
+});
+
+test("provisional Elo (K=40 under 20 games) matches between guest and registered accounts and settles at 20 games", () => {
+  // Game 1: 1200 vs 1200 -> win yields +20 (1220), loss yields -20 (1180)
+  assert.equal(eloDelta(1200, 1200, 1, 0), 20);
+  assert.equal(eloDelta(1200, 1200, 0, 0), -20);
+  // Game 19 still provisional (K=40)
+  assert.equal(eloDelta(1200, 1200, 1, 19), 20);
+  // Game 20+ established (K=24 below 2400, K=16 at 2400+)
+  assert.equal(eloDelta(1200, 1200, 1, 20), 12);
+  assert.equal(eloDelta(2400, 2400, 1, 20), 8);
 });

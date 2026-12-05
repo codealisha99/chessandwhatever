@@ -6,7 +6,7 @@ import { Clock } from '../components/Clock'
 import { Modal } from '../components/Modal'
 import { MoveList } from '../components/MoveList'
 import { PlayerStrip } from '../components/PlayerStrip'
-import { Button, Card, Delta, Spinner } from '../components/ui'
+import { Button, Card, Delta, ProvisionalBadge, Spinner } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
 import { useOnline, type LiveGame as LiveGameState } from '../context/OnlineContext'
 import { useSettings } from '../context/SettingsContext'
@@ -564,8 +564,11 @@ function ResultDialog({ game, onAnalyse }: { game: LiveGameState; onAnalyse: () 
                 <div className="digits mt-1 text-[2.4rem] leading-none">
                   {formatRating(nextRating, nextGames)}
                 </div>
-                <div className="tabular text-sm font-semibold">
-                  <Delta value={c === 'white' ? result.whiteDelta : result.blackDelta} />
+                <div className="mt-1 flex items-center justify-center gap-1.5">
+                  <span className="tabular text-sm font-semibold">
+                    <Delta value={c === 'white' ? result.whiteDelta : result.blackDelta} />
+                  </span>
+                  <ProvisionalBadge games={nextGames} compact />
                 </div>
               </div>
             )

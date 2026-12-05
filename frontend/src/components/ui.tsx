@@ -1,5 +1,6 @@
-import { Loader2 } from 'lucide-react'
+import { Info, Loader2 } from 'lucide-react'
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { isProvisionalRating, provisionalTooltip } from '../lib/chess'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
 
@@ -70,6 +71,33 @@ export function Avatar({ name, size = 36, online }: { name: string; size?: numbe
 export function Delta({ value }: { value: number }) {
   if (value === 0) return <span className="text-ink-400">±0</span>
   return <span className={value > 0 ? 'text-win' : 'text-loss'}>{value > 0 ? `+${value}` : `−${Math.abs(value)}`}</span>
+}
+
+/** Clear provisional rating badge with accessible hover/focus tooltip (replaces ambiguous "?" suffix). */
+export function ProvisionalBadge({ games, compact = false }: { games?: number; compact?: boolean }) {
+  if (!isProvisionalRating(games)) return null
+  const tip = provisionalTooltip(games)
+  return (
+    <span className="group/prov relative inline-flex items-center">
+      <button
+        type="button"
+        title={tip}
+        aria-label={tip}
+        className={`inline-flex cursor-help items-center gap-1 rounded-md border border-[#171717]/40 bg-[#FFD522]/45 font-extrabold uppercase tracking-wider text-[#171717] transition hover:bg-[#FFD522]/80 focus:outline-none ${
+          compact ? 'px-1.5 py-0.5 text-[9px]' : 'px-2 py-0.5 text-[11px]'
+        }`}
+      >
+        Provisional
+        <Info className={compact ? 'size-2.5' : 'size-3'} aria-hidden />
+      </button>
+      <span
+        role="tooltip"
+        className="pointer-events-none invisible absolute bottom-full right-0 z-30 mb-2 w-60 rounded-xl border-2 border-[#171717] bg-[#171717] px-3 py-2 text-left text-[12px] font-medium normal-case tracking-normal leading-snug text-[#FFF4D6] opacity-0 shadow-[3px_3px_0_#FFD522] transition-opacity group-focus-within/prov:visible group-focus-within/prov:opacity-100 group-hover/prov:visible group-hover/prov:opacity-100"
+      >
+        {tip}
+      </span>
+    </span>
+  )
 }
 
 export function PageHeader({ title, lede, children }: { title: ReactNode; lede?: ReactNode; children?: ReactNode }) {

@@ -2,22 +2,36 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import test from 'node:test'
-import { formatPlayerRating, formatRating } from '../src/lib/chess.ts'
+import { formatPlayerRating, formatRating, isProvisionalRating, provisionalTooltip } from '../src/lib/chess.ts'
 
-test('formatPlayerRating never displays unrated guests as having an established competitive rating', () => {
+test('formatRating and formatPlayerRating show UNRATED for 0 games and clean numeric ratings without "?" suffix', () => {
   // Brand-new guest (0 games) -> UNRATED
   assert.equal(formatPlayerRating({ rating: 1200, games: 0, isGuest: true, username: 'Guest_104921' }), 'UNRATED')
   // Guest payload without games count -> UNRATED (defensive fallback)
   assert.equal(formatPlayerRating({ rating: 1200, isGuest: true, username: 'Guest_104921' }), 'UNRATED')
   assert.equal(formatPlayerRating({ rating: 1200, username: 'Guest_999999' }), 'UNRATED')
-  // Guest or registered player with provisional games (< 20) -> provisional "?"
-  assert.equal(formatPlayerRating({ rating: 1220, games: 1, isGuest: true, username: 'Guest_104921' }), '1220?')
-  assert.equal(formatPlayerRating({ rating: 1350, games: 12, isGuest: false, username: 'alice' }), '1350?')
   // Registered player with 0 games -> UNRATED
   assert.equal(formatPlayerRating({ rating: 1200, games: 0, isGuest: false, username: 'alice' }), 'UNRATED')
+
+  // Provisional players (1..19 games) -> clean numeric rating (NO "?" suffix; ProvisionalBadge renders separate label)
+  assert.equal(formatRating(1220, 1), '1220')
+  assert.equal(formatPlayerRating({ rating: 1220, games: 1, isGuest: true, username: 'Guest_104921' }), '1220')
+  assert.equal(formatPlayerRating({ rating: 1350, games: 12, isGuest: false, username: 'alice' }), '1350')
+  assert.equal(isProvisionalRating(0), false)
+  assert.equal(isProvisionalRating(1), true)
+  assert.equal(isProvisionalRating(19), true)
+  assert.equal(isProvisionalRating(20), false)
+  assert.match(provisionalTooltip(1), /1 of 20 games/)
+
   // Established player (20+ games) -> numeric rating
   assert.equal(formatPlayerRating({ rating: 1580, games: 20, isGuest: false, username: 'alice' }), '1580')
   assert.equal(formatRating(1580, 20), '1580')
+})
+
+test('Profile renders ProvisionalBadge with singular/plural game count and no "?" suffix', () => {
+  const src = readFileSync(resolve(import.meta.dirname, '../src/pages/Profile.tsx'), 'utf8')
+  assert.match(src, /<ProvisionalBadge games=\{user\.games\}/)
+  assert.match(src, /user\.games === 1 \? 'game' : 'games'/)
 })
 
 test('LiveGame keeps turn-status-bar outside the chessboard and provides persistent Moves/Chat navigation', () => {

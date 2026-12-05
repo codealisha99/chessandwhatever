@@ -33,6 +33,7 @@ export default function Home() {
   const { user, ensureGuest } = useAuth()
   const { status, connectionError, queuedFor, room, send, notify } = useOnline()
   const [pending, setPending] = useState<Pending>(null)
+  const [awaitingQueueTc, setAwaitingQueueTc] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [stats, setStats] = useState<Stats | null>(null)
 
@@ -51,19 +52,32 @@ export default function Home() {
         ? send({ type: 'queue', tc: pending.tc })
         : send({ type: 'create_room', tc: pending.tc, color: pending.color })
     if (ok) {
+      if (pending.kind === 'queue') setAwaitingQueueTc(pending.tc)
       setPending(null)
     } else {
       notify('Matchmaking connection is temporarily unavailable. Retrying…', 'error')
     }
   }, [pending, status, send, notify])
 
+  // Clear awaitingQueueTc once the server confirms lobby state (or after a brief safety timeout)
+  useEffect(() => {
+    if (!awaitingQueueTc) return
+    if (queuedFor === awaitingQueueTc) {
+      setAwaitingQueueTc(null)
+      return
+    }
+    const t = setTimeout(() => setAwaitingQueueTc(null), 5000)
+    return () => clearTimeout(t)
+  }, [awaitingQueueTc, queuedFor])
+
   // Only clear pending action if the user was signed out / session expired (status === 'offline' and !user).
   // Keep pending alive while OnlineContext is actively retrying ('connecting') so the user's pick isn't dropped!
   useEffect(() => {
-    if (pending && !user && status === 'offline') {
+    if ((pending || awaitingQueueTc) && !user && status === 'offline') {
       setPending(null)
+      setAwaitingQueueTc(null)
     }
-  }, [pending, user, status])
+  }, [pending, awaitingQueueTc, user, status])
 
   async function ensureUser() {
     if (user) return true
@@ -85,15 +99,19 @@ export default function Home() {
     }
   }
 
-  const searching = queuedFor ?? (pending?.kind === 'queue' ? pending.tc : null)
+  const searching = queuedFor ?? awaitingQueueTc ?? (pending?.kind === 'queue' ? pending.tc : null)
 
   async function quickPlay(tc: string) {
     if (searching === tc) {
       setPending(null)
+      setAwaitingQueueTc(null)
       send({ type: 'cancel_queue' })
       return
     }
-    if (await ensureUser()) setPending({ kind: 'queue', tc })
+    if (await ensureUser()) {
+      setAwaitingQueueTc(null)
+      setPending({ kind: 'queue', tc })
+    }
   }
 
   async function createRoom(tc: string, color: Color | 'random') {

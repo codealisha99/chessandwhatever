@@ -10,10 +10,22 @@ export interface Ply {
 
 export const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 
-/** Formats rating with chess conventions: UNRATED if 0 games, with ? if provisional (< 20 games) */
+export const PROVISIONAL_GAMES_THRESHOLD = 20
+
+/** True once a player has played at least 1 rated game and fewer than 20 (higher Elo K-factor). */
+export function isProvisionalRating(games?: number): boolean {
+  return games !== undefined && games > 0 && games < PROVISIONAL_GAMES_THRESHOLD
+}
+
+/** Accessible explanatory copy for provisional ratings. */
+export function provisionalTooltip(games?: number): string {
+  const count = games !== undefined && games > 0 ? `${games} of ${PROVISIONAL_GAMES_THRESHOLD}` : `fewer than ${PROVISIONAL_GAMES_THRESHOLD}`
+  return `Provisional rating (${count} games). Ratings adjust faster during your first ${PROVISIONAL_GAMES_THRESHOLD} games until your skill stabilizes.`
+}
+
+/** Formats rating cleanly: UNRATED if 0 games, otherwise pure numeric rating (provisional state is shown via a separate label/badge). */
 export function formatRating(rating: number, games?: number): string {
   if (games === 0) return 'UNRATED'
-  if (games !== undefined && games < 20) return `${rating}?`
   return `${rating}`
 }
 

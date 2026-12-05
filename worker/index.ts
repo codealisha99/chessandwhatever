@@ -22,7 +22,7 @@ const PORT = 8080;
 const INACTIVITY_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 // Refresh inactivity timeout at most every 5 minutes instead of on every single request
 const TIMEOUT_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
-const VERCEL_PREVIEW_ORIGIN = /^https:\/\/(?:gambit|chessandwhatever)(?:-[a-z0-9-]+)?\.vercel\.app$/;
+const VERCEL_PREVIEW_ORIGIN = /^https:\/\/(?:gambit|chess-?and-?whatever)(?:-[a-z0-9-]+)?\.vercel\.app$/;
 const DEFAULT_ALLOWED_ORIGINS =
   "https://gambit-mocha.vercel.app,https://chessandwhatever.codealisha99.workers.dev,http://localhost:5173,http://localhost:4173,http://127.0.0.1:5173,http://127.0.0.1:4173";
 

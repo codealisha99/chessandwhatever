@@ -88,13 +88,18 @@ test('api distinguishes AUTH_REQUIRED, GUEST_INIT_FAILED, WS_CONNECTION_FAILED, 
       (err: unknown) => err instanceof ApiError && err.status === 503 && err.code === 'GAME_SERVER_UNAVAILABLE',
     )
 
-    // 4. Network failure on /auth/guest -> GUEST_INIT_FAILED (not generic "Can't reach the server")
+    // 4. Network failure on /auth/guest -> GUEST_INIT_FAILED with honest network/browser diagnostic (not "server restarting")
     globalThis.fetch = (async () => {
-      throw new TypeError('Failed to fetch')
+      throw new TypeError('Load failed')
     }) as typeof fetch
     await assert.rejects(
       () => api('/auth/guest', { method: 'POST', retryDelaysMs: [1] }),
-      (err: unknown) => err instanceof ApiError && err.status === 0 && err.code === 'GUEST_INIT_FAILED' && /guest session/i.test(err.message),
+      (err: unknown) =>
+        err instanceof ApiError &&
+        err.status === 0 &&
+        err.code === 'GUEST_INIT_FAILED' &&
+        /Load failed/.test(err.message) &&
+        !/restarting/i.test(err.message),
     )
 
     // 5. Network failure on /auth/ticket -> WS_CONNECTION_FAILED
@@ -195,6 +200,39 @@ test('api retries transient network resets and Cloudflare 52x responses on /auth
     })
     assert.equal(calls, 3)
     assert.equal(res.token, 'guest_tok_ok')
+    assert.equal(res.user.isGuest, true)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('api automatically falls back to same-origin /api rewrite when cross-origin workers.dev throws WebKit Load failed', async () => {
+  installStorage()
+  const originalFetch = globalThis.fetch
+  const requestedUrls: string[] = []
+  globalThis.fetch = (async (url: unknown) => {
+    const u = String(url)
+    requestedUrls.push(u)
+    if (u.startsWith('https://chessandwhatever.codealisha99.workers.dev')) {
+      throw new TypeError('Load failed')
+    }
+    return new Response(
+      JSON.stringify({ ok: true, data: { token: 'fallback_guest_tok', user: { id: 'g2', username: 'Guest_222222', isGuest: true, rating: 1200, games: 0 } } }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    )
+  }) as typeof fetch
+
+  try {
+    const res = await api<{ token: string; user: { id: string; username: string; isGuest: boolean } }>('/auth/guest', {
+      method: 'POST',
+      baseUrl: 'https://chessandwhatever.codealisha99.workers.dev',
+      retryDelaysMs: [1],
+    })
+    assert.deepEqual(requestedUrls, [
+      'https://chessandwhatever.codealisha99.workers.dev/api/auth/guest',
+      '/api/auth/guest',
+    ])
+    assert.equal(res.token, 'fallback_guest_tok')
     assert.equal(res.user.isGuest, true)
   } finally {
     globalThis.fetch = originalFetch
