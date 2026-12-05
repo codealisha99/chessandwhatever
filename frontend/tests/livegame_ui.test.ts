@@ -56,3 +56,19 @@ test('LiveGame keeps turn-status-bar outside the chessboard and provides persist
   assert.match(src, /id="panel-moves"[\s\S]*?className=\{chatOpen \? 'hidden' : 'flex/)
   assert.match(src, /id="panel-chat"[\s\S]*?className=\{chatOpen \? 'flex[\s\S]*?: 'hidden'\}/)
 })
+
+test('Landing page renders Choose Your Game cards (Play Online + Play with Computer) reusing /computer without modifying navbar', () => {
+  const homeSrc = readFileSync(resolve(import.meta.dirname, '../src/pages/Home.tsx'), 'utf8')
+  const chooserSrc = readFileSync(resolve(import.meta.dirname, '../src/pages/home/GameModeChooser.tsx'), 'utf8')
+  const layoutSrc = readFileSync(resolve(import.meta.dirname, '../src/components/Layout.tsx'), 'utf8')
+
+  assert.match(homeSrc, /<GameModeChooser/)
+  assert.match(chooserSrc, /CHOOSE YOUR GAME/)
+  assert.match(chooserSrc, /PLAY ONLINE/)
+  assert.match(chooserSrc, /Challenge another player\./)
+  assert.match(chooserSrc, /PLAY WITH COMPUTER/)
+  assert.match(chooserSrc, /Challenge Stockfish anytime\./)
+  assert.match(chooserSrc, /to="\/computer"/)
+  assert.equal(chooserSrc.includes('new Engine'), false, 'GameModeChooser must reuse /computer, not instantiate Stockfish')
+  assert.equal(layoutSrc.includes('Play with Computer'), false, 'Navbar and hamburger menu must remain untouched')
+})

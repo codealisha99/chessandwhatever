@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useOnline } from '../context/OnlineContext'
 import { api, ApiError } from '../lib/api'
@@ -11,6 +11,7 @@ import { Desk } from './home/Desk'
 import { EngineLadder } from './home/EngineLadder'
 import { Faq } from './home/Faq'
 import { FriendInvite } from './home/FriendInvite'
+import { GameModeChooser } from './home/GameModeChooser'
 import { LiveGames } from './home/LiveGames'
 import { OperaGame } from './home/OperaGame'
 
@@ -36,6 +37,7 @@ export default function Home() {
   const [awaitingQueueTc, setAwaitingQueueTc] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [stats, setStats] = useState<Stats | null>(null)
+  const onlineClocksRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const load = () => api<Stats>('/stats').then(setStats).catch(() => setStats(null))
@@ -118,6 +120,15 @@ export default function Home() {
     if (await ensureUser()) setPending({ kind: 'room', tc, color })
   }
 
+  function focusPlayOnline() {
+    const el = onlineClocksRef.current
+    if (!el) return
+    const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - 96)
+    window.scrollTo({ top, behavior: 'smooth' })
+    const firstTile = el.querySelector<HTMLButtonElement>('button.clock-tile')
+    firstTile?.focus({ preventScroll: true })
+  }
+
   const waitingBy = stats?.waitingBy ?? {}
   return (
     <div className="mx-auto max-w-[1320px] px-5 pb-16 pt-10 sm:px-8 lg:pt-16">
@@ -134,8 +145,8 @@ export default function Home() {
             </h1>
             <p className="mt-6 max-w-[36rem] text-[17px] leading-relaxed text-ink-300">
               {user
-                ? "Pick a clock and you'll be paired with the next player waiting for it."
-                : "Rated chess against real people, timed by the server. Pick a clock and you'll be paired with the next player waiting for it. No sign-up: you get a guest account and a 1200 rating on the spot."}
+                ? "Pick a clock to play online, or challenge Stockfish anytime."
+                : "Rated chess against real people, timed by the server — or unrated practice against Stockfish anytime. No sign-up required."}
             </p>
           </div>
 
@@ -144,8 +155,11 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Time-Controls Zone: Below the Hero Zone */}
-        <div className="mt-[clamp(3rem,8vh,5.5rem)]">
+        {/* Choose Your Game Zone: Side-by-side Play Online & Play with Computer CTAs */}
+        <GameModeChooser onlineCount={stats?.online} onPlayOnline={focusPlayOnline} />
+
+        {/* Time-Controls Zone: Below the Choose Your Game cards */}
+        <div id="online-clocks" ref={onlineClocksRef} className="mt-[clamp(2.5rem,6vh,4rem)] scroll-mt-24">
           <ClockGrid searching={searching} busy={busy} waitingBy={waitingBy} onPick={quickPlay} />
 
           <p className="mt-7 flex min-h-5 items-center gap-2 text-[13px] text-ink-400" aria-live="polite">
