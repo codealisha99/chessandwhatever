@@ -24,7 +24,7 @@ const INACTIVITY_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 const TIMEOUT_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 const VERCEL_PREVIEW_ORIGIN = /^https:\/\/(?:gambit|chessandwhatever)(?:-[a-z0-9-]+)?\.vercel\.app$/;
 const DEFAULT_ALLOWED_ORIGINS =
-  "https://gambit-mocha.vercel.app,https://chessandwhatever.codealisha99.workers.dev,http://localhost:5173,http://localhost:4173,http://127.0.0.1:5173";
+  "https://gambit-mocha.vercel.app,https://chessandwhatever.codealisha99.workers.dev,http://localhost:5173,http://localhost:4173,http://127.0.0.1:5173,http://127.0.0.1:4173";
 
 function getAllowedOrigin(request: Request, env: Env): string | null {
   const origin = request.headers.get("origin");
@@ -156,6 +156,10 @@ export class GameServer extends DurableObject<Env> {
         console.log("New container image deployed, restarting container:", info.image, "->", container.images.base);
         this.ready = false;
         await container.destroy();
+        // Give the runtime a brief moment to settle container.running before re-starting.
+        for (let i = 0; i < 20 && container.running; i++) {
+          await scheduler.wait(100);
+        }
       }
       this.imageChecked = true;
     }
@@ -189,11 +193,12 @@ export class GameServer extends DurableObject<Env> {
     this.lastTimeoutRefresh = Date.now();
 
     // running means startup was requested, not that the HTTP server is ready.
+    // /health checks Redis + Neon Postgres; allow 5s per probe so Neon cold-wakes don't falsely abort.
     const port = container.getTcpPort(PORT);
     for (let attempt = 0; attempt < 120; attempt++) {
       try {
         const response = await port.fetch("http://container/health", {
-          signal: AbortSignal.timeout(2000),
+          signal: AbortSignal.timeout(5000),
         });
         await response.body?.cancel();
         if (response.ok) {
@@ -255,7 +260,7 @@ export default {
         : "Game server is starting up or temporarily unavailable.";
       const errorResponse = new Response(
         JSON.stringify({ ok: false, code: "GAME_SERVER_UNAVAILABLE", error: errorMsg, details: message }),
-        { status: 503, headers: { "Content-Type": "application/json" } }
+        { status: 503, headers: { "Content-Type": "application/json", "Retry-After": "2", "Cache-Control": "no-store" } }
       );
       return addCorsHeaders(errorResponse, request, env);
     }

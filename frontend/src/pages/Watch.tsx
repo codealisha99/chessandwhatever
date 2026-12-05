@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { Board } from '../components/Board'
 import { EmptyState, PageHeader, Spinner } from '../components/ui'
 import { api } from '../lib/api'
+import { formatPlayerRating } from '../lib/chess'
 import { tcCategory } from '../lib/timeControls'
 import type { LiveGame } from '../lib/types'
 
@@ -42,11 +43,11 @@ export default function Watch() {
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {games?.map((g) => (
           <Link key={g.id} to={`/play/${g.id}`} className="arcade-card group block rounded-2xl p-4 transition-transform duration-150 hover:-translate-y-1">
-            <Row name={g.black.username} rating={g.black.rating} />
+            <Row name={g.black.username} rating={formatPlayerRating(g.black)} />
             <div className="pointer-events-none my-3">
               <Board fen={g.fen} orientation="white" movable={null} />
             </div>
-            <Row name={g.white.username} rating={g.white.rating} />
+            <Row name={g.white.username} rating={formatPlayerRating(g.white)} />
             <div className="mt-3 flex items-center justify-between text-[13px] font-semibold text-ink-400">
               <span>
                 {tcCategory(g.tc)} {g.tc.replace('+', ' + ')}, move {Math.max(1, Math.ceil(g.ply / 2))}
@@ -62,7 +63,7 @@ export default function Watch() {
   )
 }
 
-const Row = ({ name, rating }: { name: string; rating: number }) => (
+const Row = ({ name, rating }: { name: string; rating: number | string }) => (
   <div className="flex items-baseline justify-between gap-3 text-[15px]">
     <span className="truncate font-semibold">{name}</span>
     <span className="digits text-ink-400">{rating}</span>

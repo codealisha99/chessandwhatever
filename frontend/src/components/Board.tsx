@@ -139,6 +139,7 @@ export function Board({ fen, orientation, movable, lastMove, arrows = [], onMove
     }
     const m = legal.find((x) => !x.promotion || x.promotion === promo) ?? legal[0]!
     setSelected(null)
+    setDrag(null)
     onMove?.({ from, to, ...(promo ? { promotion: promo } : {}) }, m.san)
     return true
   }

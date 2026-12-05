@@ -28,7 +28,11 @@ export function LiveGames() {
                   </span>
                   <span className="text-[13px] text-ink-500">Move {Math.max(1, Math.ceil(g.ply / 2))}, {g.tc.replace('+', ' + ')}</span>
                 </span>
-                <span className="digits shrink-0 rounded-md border border-[#171717] bg-[#FFD522] px-2 py-0.5 text-[14px] text-[#171717]">{Math.round((g.white.rating + g.black.rating) / 2)}</span>
+                <span className="digits shrink-0 rounded-md border border-[#171717] bg-[#FFD522] px-2 py-0.5 text-[14px] text-[#171717]">
+                  {(g.white.games === 0 || g.white.isGuest) && (g.black.games === 0 || g.black.isGuest)
+                    ? 'GUEST'
+                    : Math.round((g.white.rating + g.black.rating) / 2)}
+                </span>
               </Link>
             </li>
           ))}

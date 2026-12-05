@@ -17,6 +17,14 @@ export function formatRating(rating: number, games?: number): string {
   return `${rating}`
 }
 
+/** Formats a PublicPlayer's rating so unrated guests are never shown as established competitive ratings. */
+export function formatPlayerRating(p: { rating: number; games?: number; isGuest?: boolean; username?: string }): string {
+  const isGuest = p.isGuest ?? Boolean(p.username && /^guest_/i.test(p.username))
+  if (p.games === 0) return 'UNRATED'
+  if (p.games === undefined && isGuest) return 'UNRATED'
+  return formatRating(p.rating, p.games)
+}
+
 /** Replays a move list. Unknown/illegal moves stop the replay (defensive against bad data). */
 export function replay(moves: { from: string; to: string; promotion?: string }[]): Ply[] {
   const chess = new Chess()

@@ -71,14 +71,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [clearSession])
 
+  const lastRefreshErrorRef = useRef<unknown>(null)
+
   const refresh = useCallback(async (): Promise<User | null> => {
     if (!tokenStore.get()) return null
+    lastRefreshErrorRef.current = null
     try {
       const me = await api<User>('/me')
       userRef.current = me
       setUser(me)
       return me
     } catch (err) {
+      lastRefreshErrorRef.current = err
       if (err instanceof ApiError && (err.status === 401 || err.code === 'AUTH_REQUIRED')) {
         clearSession()
       }
@@ -111,7 +115,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   /**
    * Ensures the visitor has a valid session (reusing an existing authenticated or guest session,
-   * awaiting any in-flight boot verification, and deduplicating concurrent guest creations).
+   * awaiting any in-flight boot verification, restoring an existing token before minting a new guest,
+   * and deduplicating concurrent guest creations).
    */
   const ensureGuest = useCallback(async (): Promise<User> => {
     if (userRef.current) return userRef.current
@@ -119,6 +124,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const restored = await bootPromiseRef.current
       if (restored) return restored
       if (userRef.current) return userRef.current
+    }
+    // If a stored token survived boot (transient non-401 failure), retry restoring it rather than
+    // silently minting a duplicate guest session that would orphan an active game.
+    if (tokenStore.get()) {
+      const restored = await refresh()
+      if (restored) return restored
+      if (userRef.current) return userRef.current
+      if (tokenStore.get()) {
+        throw (
+          lastRefreshErrorRef.current ??
+          new ApiError(0, 'Could not verify your existing session because the game server is temporarily unreachable. Please try again.', 'GAME_SERVER_UNAVAILABLE')
+        )
+      }
     }
     if (guestPromiseRef.current) return guestPromiseRef.current
 
@@ -130,7 +148,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
     guestPromiseRef.current = p
     return p
-  }, [adopt])
+  }, [adopt, refresh])
 
   const playAsGuest = useCallback(async () => {
     await ensureGuest()

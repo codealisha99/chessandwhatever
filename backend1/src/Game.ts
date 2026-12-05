@@ -10,6 +10,7 @@ export interface PlayerInfo {
   username: string;
   rating: number;
   games: number;
+  isGuest?: boolean;
 }
 
 export interface GameResult {
@@ -106,7 +107,13 @@ export function clocksOf(s: GameSnapshot, now = Date.now()) {
 
 /** The client-facing game view. `forUser` decides the `you` field. */
 export function viewOf(s: GameSnapshot, forUser: string | null, spectators: number, now = Date.now()) {
-  const pub = (p: PlayerInfo) => ({ id: p.id, username: p.username, rating: p.rating });
+  const pub = (p: PlayerInfo) => ({
+    id: p.id,
+    username: p.username,
+    rating: p.rating,
+    games: p.games,
+    isGuest: Boolean(p.isGuest),
+  });
   const left = (at: number | null) => (at === null ? null : Math.max(0, at - now));
   return {
     id: s.id,

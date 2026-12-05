@@ -17,6 +17,8 @@ export interface PublicPlayer {
   id: string
   username: string
   rating: number
+  games?: number
+  isGuest?: boolean
 }
 
 export interface WireMove {

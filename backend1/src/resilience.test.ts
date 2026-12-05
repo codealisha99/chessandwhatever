@@ -125,3 +125,16 @@ test("parseClientMessage accepts optional clientMoveId and metrics exports Prome
   assert.match(prom, /gambit_moves_accepted_total/);
   assert.match(prom, /gambit_move_validation_ms_p95/);
 });
+
+test("game.view exposes games count and isGuest flags so unrated guests are never shown as established ratings", () => {
+  const white = { id: "g1", username: "Guest_123456", rating: 1200, games: 0, isGuest: true };
+  const black = { id: "r1", username: "alice", rating: 1520, games: 24, isGuest: false };
+  const game = new Game({ white, black, tc: parseTimeControl("5+0")! }, () => undefined, () => undefined);
+  game.start();
+  const view = game.view("g1");
+  assert.equal(view.white.games, 0);
+  assert.equal(view.white.isGuest, true);
+  assert.equal(view.black.games, 24);
+  assert.equal(view.black.isGuest, false);
+  game.dispose();
+});

@@ -1,4 +1,4 @@
-import { Download, Eye, Flag, FlipVertical2, Handshake, LineChart, MessageSquare, RotateCcw, Send, Swords, X } from 'lucide-react'
+import { ArrowLeft, Download, Eye, Flag, FlipVertical2, Handshake, LineChart, List, MessageSquare, RotateCcw, Send, Swords, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Board } from '../components/Board'
@@ -10,10 +10,12 @@ import { Button, Card, Delta, Spinner } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
 import { useOnline, type LiveGame as LiveGameState } from '../context/OnlineContext'
 import { useSettings } from '../context/SettingsContext'
-import { downloadPgn, material, opposite, replay, resultDetail, resultHeadline, resultScore, START_FEN } from '../lib/chess'
+import { checkedKingSquare, downloadPgn, formatPlayerRating, formatRating, material, opposite, replay, resultDetail, resultHeadline, resultScore, START_FEN } from '../lib/chess'
 import { scrollContainerToBottom } from '../lib/scroll'
 import { tcCategory } from '../lib/timeControls'
-import type { Color } from '../lib/types'
+import type { Color, PublicPlayer } from '../lib/types'
+
+const isGuestPlayer = (p: PublicPlayer) => p.isGuest ?? /^guest_/i.test(p.username)
 
 /** re-renders every `ms` while enabled; returns performance.now() */
 function useNow(enabled: boolean, ms = 250) {
@@ -93,17 +95,24 @@ function GameScreen({ game }: { game: LiveGameState }) {
     }
   })
 
-  const toggleChat = useCallback(() => {
-    setChatOpen((o) => {
-      const next = !o
+  const setPanel = useCallback(
+    (nextChatOpen: boolean) => {
+      setChatOpen(nextChatOpen)
       try {
-        sessionStorage.setItem(`gambit_chat_${game.id}`, next ? '1' : '0')
+        sessionStorage.setItem(`gambit_chat_${game.id}`, nextChatOpen ? '1' : '0')
       } catch {
         // ignore
       }
-      return next
-    })
-  }, [game.id])
+    },
+    [game.id],
+  )
+
+  const chatCount = Array.isArray(game.chat) ? game.chat.length : 0
+  const [seenChatCount, setSeenChatCount] = useState(chatCount)
+  useEffect(() => {
+    if (chatOpen) setSeenChatCount(chatCount)
+  }, [chatOpen, chatCount])
+  const unreadChat = chatOpen ? 0 : Math.max(0, chatCount - seenChatCount)
 
   const you = game.you
   const active = game.status === 'active'
@@ -116,6 +125,8 @@ function GameScreen({ game }: { game: LiveGameState }) {
   const top = opposite(bottom)
   const mat = material(fen)
   const turn: Color = plies.length % 2 === 0 ? 'white' : 'black'
+  const inCheck = useMemo(() => active && checkedKingSquare(fen) !== null, [active, fen])
+  const hasGuest = isGuestPlayer(game.white) || isGuestPlayer(game.black)
   const now = useNow(active)
 
   // open the result dialog exactly when the game ends while we're watching
@@ -151,11 +162,13 @@ function GameScreen({ game }: { game: LiveGameState }) {
         : 'Disconnected'
       : undefined
     const clockMs = game.clocks[color]
+    const guest = isGuestPlayer(p)
     return (
-      <div className={isTop ? 'mb-4' : 'mt-4'}>
+      <div className={isTop ? 'mb-2.5' : 'mt-3'}>
         <PlayerStrip
           name={p.username}
-          rating={p.rating}
+          rating={formatPlayerRating(p)}
+          badge={guest ? 'Guest' : undefined}
           color={color}
           captured={captured}
           advantage={adv}
@@ -169,6 +182,8 @@ function GameScreen({ game }: { game: LiveGameState }) {
   }
 
   const firstMoveLeft = active && game.clocks.firstMoveMs !== null ? Math.max(0, Math.ceil((game.clocks.firstMoveMs - (now - game.clocksAt)) / 1000)) : null
+  const opponentName = you ? game[opposite(you)].username : null
+  const isMyTurn = Boolean(active && you && turn === you)
 
   return (
     <div className="mx-auto max-w-7xl px-3 pb-10 pt-4 sm:px-6 lg:pt-6">
@@ -178,6 +193,68 @@ function GameScreen({ game }: { game: LiveGameState }) {
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,calc(100dvh-290px))_360px] lg:justify-center lg:gap-10">
         <div className="mx-auto w-full max-w-[min(100%,calc(100dvh-290px))] min-w-[280px]">
           {strip(top)}
+          {/* Non-obstructive translucent status & turn indicator positioned cleanly outside the board */}
+          <div
+            data-testid="turn-status-bar"
+            role="status"
+            aria-live="polite"
+            className={`mb-2 flex min-h-[34px] items-center justify-between gap-2 rounded-xl px-3 py-1 text-xs font-bold backdrop-blur-[2px] transition-colors ${
+              !live
+                ? 'border-2 border-[#171717]/30 bg-[#FFF4D6]/85 text-[#171717]'
+                : isMyTurn
+                  ? 'border-2 border-[#171717]/75 bg-[#FFD522]/45 text-[#171717]'
+                  : 'border border-[#171717]/15 bg-[#171717]/[0.05] text-[#4A4A52]'
+            }`}
+          >
+            {!live ? (
+              <>
+                <span className="truncate">
+                  Viewing move {shown + 1} of {plies.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCursor(null)}
+                  className="shrink-0 rounded-lg border-2 border-[#171717] bg-[#FFD522] px-2.5 py-0.5 text-[11px] font-extrabold text-[#171717] shadow-[1.5px_1.5px_0_#171717] transition hover:bg-[#FFE466]"
+                >
+                  Back to live
+                </button>
+              </>
+            ) : active ? (
+              <>
+                <span className="flex min-w-0 items-center gap-2">
+                  <span
+                    aria-hidden
+                    className={`size-2 shrink-0 rounded-full ${
+                      isMyTurn ? 'animate-pulse bg-[#E71920]' : 'bg-[#757580]'
+                    }`}
+                  />
+                  <span className="truncate">
+                    {isMyTurn
+                      ? 'Your move'
+                      : you
+                        ? `${opponentName}'s turn`
+                        : `${turn === 'white' ? 'White' : 'Black'} to move`}
+                  </span>
+                  {inCheck && (
+                    <span className="shrink-0 rounded border border-[#171717] bg-[#E71920] px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">
+                      Check
+                    </span>
+                  )}
+                </span>
+                {firstMoveLeft !== null && (
+                  <span className="tabular shrink-0 text-[11px] font-extrabold text-[#36363D]">
+                    {isMyTurn ? `Game aborts in ${firstMoveLeft}s` : `Aborts in ${firstMoveLeft}s`}
+                  </span>
+                )}
+              </>
+            ) : game.result ? (
+              <span className="truncate text-[#171717]">
+                {resultScore(game.result)} · {resultHeadline(game.result, you)} {resultDetail(game.result)}
+              </span>
+            ) : (
+              <span>Game finished</span>
+            )}
+          </div>
           <div className="relative">
             <Board
               fen={fen}
@@ -186,35 +263,18 @@ function GameScreen({ game }: { game: LiveGameState }) {
               lastMove={shown >= 0 ? plies[shown] : null}
               onMove={(m, san) => move(game.id, m, san)}
             />
-            {firstMoveLeft !== null && you && turn === you && (
-              <div className="pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 justify-center">
-                <div className="animate-pop rounded-2xl bg-ink-950/85 px-5 py-3 text-center shadow-2xl ring-1 ring-accent-500/50 backdrop-blur">
-                  <div className="text-sm font-semibold text-accent-300">Your move</div>
-                  <div className="tabular text-xs text-ink-300">Game aborts in {firstMoveLeft}s</div>
-                </div>
-              </div>
-            )}
-            {!live && (
-              <button
-                type="button"
-                onClick={() => setCursor(null)}
-                className="arcade-btn arcade-btn-primary absolute bottom-3 left-1/2 z-10 -translate-x-1/2 animate-pop rounded-full px-4 py-1.5 text-xs"
-              >
-                Back to live position
-              </button>
-            )}
           </div>
           {strip(bottom)}
         </div>
 
         <Card className="flex max-h-[calc(100dvh-110px)] min-h-[420px] flex-col overflow-hidden lg:sticky lg:top-20">
-          <div className="flex items-center justify-between border-b border-white/5 px-4 py-3">
+          <div className="flex items-center justify-between border-b-2 border-[#171717]/15 px-4 py-3">
             <div>
               <div className="flex items-center gap-2 text-sm font-semibold">
                 <span className="digits text-[17px]">{game.tc.replace('+', ' + ')}</span> {tcCategory(game.tc)}
               </div>
               <div className="text-xs text-ink-400">
-                {you ? 'Rated game' : 'Watching'}
+                {you ? (hasGuest ? 'Guest match · Provisional' : 'Rated game') : 'Watching'}
                 {game.spectators > 0 && `, ${game.spectators} ${game.spectators === 1 ? 'spectator' : 'spectators'}`}
               </div>
             </div>
@@ -222,17 +282,97 @@ function GameScreen({ game }: { game: LiveGameState }) {
               <IconBtn label="Flip board (F)" onClick={() => setFlipped((f) => !f)}>
                 <FlipVertical2 className="size-4" />
               </IconBtn>
-              <IconBtn label="Chat" onClick={toggleChat} active={chatOpen}>
-                <MessageSquare className="size-4" />
-              </IconBtn>
             </div>
           </div>
 
-          {chatOpen ? (
+          {/* Dedicated comic-arcade Moves / Chat tab navigation */}
+          <div
+            role="tablist"
+            aria-label="Game panel view"
+            className="grid grid-cols-2 gap-2 border-b-2 border-[#171717]/15 bg-[#FFF4D6]/60 p-2"
+          >
+            <button
+              type="button"
+              role="tab"
+              id="tab-moves"
+              aria-selected={!chatOpen}
+              aria-controls="panel-moves"
+              onClick={() => setPanel(false)}
+              className={`flex min-h-[40px] cursor-pointer items-center justify-center gap-2 rounded-xl border-2 px-3 py-1.5 text-sm font-extrabold transition ${
+                !chatOpen
+                  ? 'border-[#171717] bg-[#FFD522] text-[#171717] shadow-[2px_2px_0_#171717]'
+                  : 'border-[#171717]/20 bg-white text-[#4A4A52] hover:border-[#171717] hover:text-[#171717]'
+              }`}
+            >
+              <List className="size-4" />
+              <span>Moves</span>
+              {plies.length > 0 && (
+                <span className="digits rounded-md border border-[#171717]/30 bg-white/80 px-1.5 py-0.5 text-[11px] leading-none text-[#171717]">
+                  {plies.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-chat"
+              aria-selected={chatOpen}
+              aria-controls="panel-chat"
+              onClick={() => setPanel(true)}
+              className={`flex min-h-[40px] cursor-pointer items-center justify-center gap-2 rounded-xl border-2 px-3 py-1.5 text-sm font-extrabold transition ${
+                chatOpen
+                  ? 'border-[#171717] bg-[#FFD522] text-[#171717] shadow-[2px_2px_0_#171717]'
+                  : 'border-[#171717]/20 bg-white text-[#4A4A52] hover:border-[#171717] hover:text-[#171717]'
+              }`}
+            >
+              <MessageSquare className="size-4" />
+              <span>Chat</span>
+              {unreadChat > 0 && (
+                <span
+                  aria-label={`${unreadChat} unread messages`}
+                  className="digits rounded-full border border-[#171717] bg-[#E71920] px-1.5 py-0.5 text-[11px] leading-none text-white"
+                >
+                  {unreadChat > 9 ? '9+' : unreadChat}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {/* Keep both MoveList and Chat mounted so switching never resets scroll, draft input, or game state */}
+          <div
+            id="panel-moves"
+            role="tabpanel"
+            aria-labelledby="tab-moves"
+            className={chatOpen ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}
+          >
+            <MoveList
+              sans={plies.map((p) => p.san)}
+              cursor={shown}
+              onJump={jump}
+              footer={game.result ? `${resultScore(game.result)}, ${resultHeadline(game.result, null).toLowerCase()} ${resultDetail(game.result)}` : undefined}
+            />
+          </div>
+          <div
+            id="panel-chat"
+            role="tabpanel"
+            aria-labelledby="tab-chat"
+            className={chatOpen ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
+          >
+            <div className="flex items-center justify-between border-b border-[#171717]/10 bg-[#FFF4D6]/40 px-3 py-2">
+              <button
+                type="button"
+                onClick={() => setPanel(false)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border-2 border-[#171717] bg-white px-2.5 py-1 text-xs font-extrabold text-[#171717] shadow-[2px_2px_0_#171717] transition hover:bg-[#FFD522]"
+              >
+                <ArrowLeft className="size-3.5" />
+                Back to Moves
+              </button>
+              <span className="text-[11px] font-bold text-ink-500">
+                {chatCount === 0 ? 'No messages yet' : `${chatCount} ${chatCount === 1 ? 'message' : 'messages'}`}
+              </span>
+            </div>
             <Chat game={game} />
-          ) : (
-            <MoveList sans={plies.map((p) => p.san)} cursor={shown} onJump={jump} footer={game.result ? `${resultScore(game.result)}, ${resultHeadline(game.result, null).toLowerCase()} ${resultDetail(game.result)}` : undefined} />
-          )}
+          </div>
 
           {active && game.drawOfferFrom && you && game.drawOfferFrom !== you && (
             <div className="flex animate-pop items-center justify-between gap-2 bg-chalk-400 px-4 py-3 text-ink-950">
@@ -408,17 +548,28 @@ function ResultDialog({ game, onAnalyse }: { game: LiveGameState; onAnalyse: () 
 
       {!aborted && (
         <div className="mt-6 grid grid-cols-2 gap-3">
-          {(['white', 'black'] as const).map((c) => (
-            <div key={c} className={`rounded-2xl border-2 border-[#171717] p-3 ${c === you ? 'bg-[#FFD522]/35 shadow-[3px_3px_0_#171717]' : 'bg-[#FFF4D6]'}`}>
-              <div className="truncate text-sm font-bold">{game[c].username}</div>
-              <div className="digits mt-1 text-[2.4rem] leading-none">
-                {game[c].rating + (c === 'white' ? result.whiteDelta : result.blackDelta)}
+          {(['white', 'black'] as const).map((c) => {
+            const nextRating = game[c].rating + (c === 'white' ? result.whiteDelta : result.blackDelta)
+            const nextGames = game[c].games !== undefined ? game[c].games + 1 : undefined
+            return (
+              <div key={c} className={`rounded-2xl border-2 border-[#171717] p-3 ${c === you ? 'bg-[#FFD522]/35 shadow-[3px_3px_0_#171717]' : 'bg-[#FFF4D6]'}`}>
+                <div className="flex items-center justify-center gap-1.5">
+                  <span className="truncate text-sm font-bold">{game[c].username}</span>
+                  {isGuestPlayer(game[c]) && (
+                    <span className="rounded border border-[#171717]/40 bg-white px-1 py-0.5 text-[9px] font-extrabold uppercase text-[#4A4A52]">
+                      Guest
+                    </span>
+                  )}
+                </div>
+                <div className="digits mt-1 text-[2.4rem] leading-none">
+                  {formatRating(nextRating, nextGames)}
+                </div>
+                <div className="tabular text-sm font-semibold">
+                  <Delta value={c === 'white' ? result.whiteDelta : result.blackDelta} />
+                </div>
               </div>
-              <div className="tabular text-sm font-semibold">
-                <Delta value={c === 'white' ? result.whiteDelta : result.blackDelta} />
-              </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       )}
       {delta !== null && !aborted && <p className="sr-only">Rating change {delta}</p>}

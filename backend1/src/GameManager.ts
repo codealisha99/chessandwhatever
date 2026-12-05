@@ -234,7 +234,7 @@ export class GameManager {
 
   private cachePlayer(u: User): void {
     this.playerCache.set(u.id, {
-      info: { id: u.id, username: u.username, rating: u.rating, games: u.games },
+      info: { id: u.id, username: u.username, rating: u.rating, games: u.games, isGuest: u.isGuest },
       at: Date.now(),
     });
     if (this.playerCache.size > 5000) {
@@ -835,7 +835,7 @@ export class GameManager {
     const u = await repo.findUserById(userId);
     if (!u) return null;
     this.cachePlayer(u);
-    return { id: u.id, username: u.username, rating: u.rating, games: u.games };
+    return { id: u.id, username: u.username, rating: u.rating, games: u.games, isGuest: u.isGuest };
   }
 
   private async startGame(whiteId: string, blackId: string, tcId: string): Promise<Game | null> {

@@ -7,6 +7,7 @@ import { Delta } from './ui'
 interface Props {
   name: string
   rating?: number | string
+  badge?: string
   color: 'white' | 'black'
   captured: string[]
   advantage: number
@@ -18,7 +19,7 @@ interface Props {
 }
 
 /** One side of the board: who plays this colour, what they've taken, and their clock. */
-export function PlayerStrip({ name, rating, color, captured, advantage, link = true, delta, offline, right, active }: Props) {
+export function PlayerStrip({ name, rating, badge, color, captured, advantage, link = true, delta, offline, right, active }: Props) {
   const enemy = color === 'white' ? 'b' : 'w'
   return (
     <div className="flex items-center justify-between gap-4">
@@ -31,13 +32,18 @@ export function PlayerStrip({ name, rating, color, captured, advantage, link = t
           } ${active ? 'ring-[3px] ring-[#E71920] ring-offset-2 ring-offset-[#FFF4D6]' : ''}`}
         />
         <div className="min-w-0">
-          <div className="flex items-baseline gap-2">
+          <div className="flex flex-wrap items-baseline gap-2">
             {link ? (
               <Link to={`/u/${name}`} className="truncate text-[16px] font-semibold text-ink-100 hover:underline hover:underline-offset-4">
                 {name}
               </Link>
             ) : (
               <span className="truncate text-[16px] font-semibold text-ink-100">{name}</span>
+            )}
+            {badge && (
+              <span className="rounded border border-[#171717]/40 bg-[#FFF4D6] px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#4A4A52]">
+                {badge}
+              </span>
             )}
             {rating !== undefined && <span className="digits text-[15px] text-ink-400">{rating}</span>}
             {delta !== undefined && delta !== null && (

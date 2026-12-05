@@ -173,3 +173,30 @@ test('tokenStore falls back cleanly to memory when localStorage throws SecurityE
   tokenStore.clear()
   assert.equal(tokenStore.get(), null)
 })
+
+test('api retries transient network resets and Cloudflare 52x responses on /auth/guest before succeeding', async () => {
+  installStorage()
+  const originalFetch = globalThis.fetch
+  let calls = 0
+  globalThis.fetch = (async () => {
+    calls++
+    if (calls === 1) throw new TypeError('Failed to fetch')
+    if (calls === 2) return new Response('Origin timeout', { status: 524 })
+    return new Response(JSON.stringify({ ok: true, data: { token: 'guest_tok_ok', user: { id: 'g1', isGuest: true, games: 0 } } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }) as typeof fetch
+
+  try {
+    const res = await api<{ token: string; user: { id: string; isGuest: boolean; games: number } }>('/auth/guest', {
+      method: 'POST',
+      retryDelaysMs: [1, 1, 1],
+    })
+    assert.equal(calls, 3)
+    assert.equal(res.token, 'guest_tok_ok')
+    assert.equal(res.user.isGuest, true)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})

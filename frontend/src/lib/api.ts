@@ -60,8 +60,10 @@ export function getGoogleAuthUrl(): string {
 }
 
 const DEFAULT_RETRY_DELAYS_MS = [600, 1400, 2600]
+const SESSION_RETRY_DELAYS_MS = [800, 1500, 2500, 4000, 6000]
 const DEFAULT_TIMEOUT_MS = 15_000
-const TRANSIENT_STATUSES = new Set([502, 503, 504])
+const SESSION_TIMEOUT_MS = 20_000
+const TRANSIENT_STATUSES = new Set([502, 503, 504, 520, 522, 524])
 
 /** Public endpoints that never require Authorization — omitting the header avoids CORS preflights and stale-token leakage. */
 function isPublicEndpoint(path: string): boolean {
@@ -118,8 +120,9 @@ export interface ApiInit {
 export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
   const token = isPublicEndpoint(path) ? null : tokenStore.get()
   const method = init.method ?? (init.body !== undefined ? 'POST' : 'GET')
-  const retryDelays = init.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS
-  const timeoutMs = init.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const isSessionInit = path === '/auth/guest' || path === '/auth/ticket'
+  const retryDelays = init.retryDelaysMs ?? (isSessionInit ? SESSION_RETRY_DELAYS_MS : DEFAULT_RETRY_DELAYS_MS)
+  const timeoutMs = init.timeoutMs ?? (isSessionInit ? SESSION_TIMEOUT_MS : DEFAULT_TIMEOUT_MS)
   const maxAttempts = isRetryable(path, method) ? retryDelays.length + 1 : 1
   const hasBody = init.body !== undefined
 
@@ -148,16 +151,25 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
       lastTimedOut = err instanceof DOMException ? err.name === 'AbortError' : (err as { name?: string })?.name === 'AbortError'
       if (attempt === maxAttempts - 1) {
         if (lastTimedOut) {
-          throw new ApiError(0, 'Request timed out while contacting the game server. Please try again.', 'NETWORK_TIMEOUT')
+          throw new ApiError(
+            0,
+            path === '/auth/guest'
+              ? 'Guest session setup timed out while the game server was waking up. Please try again.'
+              : 'Request timed out while contacting the game server. Please try again.',
+            'NETWORK_TIMEOUT',
+          )
         }
         const offline = typeof navigator !== 'undefined' && navigator.onLine === false
         if (offline) {
           throw new ApiError(0, 'You appear to be offline. Check your internet connection and try again.', 'NETWORK_ERROR')
         }
+        const cause = err instanceof Error && err.message ? err.message : ''
         if (path === '/auth/guest') {
           throw new ApiError(
             0,
-            'Could not start a guest session because the game server could not be reached. Please try again in a moment.',
+            cause
+              ? `Network error while starting guest session (${cause}). The game server may be restarting — please try again.`
+              : 'Network error while starting guest session. The game server may be restarting — please try again.',
             'GUEST_INIT_FAILED',
           )
         }

@@ -57,12 +57,13 @@ export default function Home() {
     }
   }, [pending, status, send, notify])
 
-  // Clear stuck pending state if WebSocket or matchmaking connection fails
+  // Only clear pending action if the user was signed out / session expired (status === 'offline' and !user).
+  // Keep pending alive while OnlineContext is actively retrying ('connecting') so the user's pick isn't dropped!
   useEffect(() => {
-    if (pending && connectionError) {
+    if (pending && !user && status === 'offline') {
       setPending(null)
     }
-  }, [pending, connectionError])
+  }, [pending, user, status])
 
   async function ensureUser() {
     if (user) return true
@@ -132,7 +133,9 @@ export default function Home() {
           <p className="mt-7 flex min-h-5 items-center gap-2 text-[13px] text-ink-400" aria-live="polite">
             {(searching || !!stats?.online) && <span className={`size-1.5 shrink-0 rounded-full bg-accent-500 ${searching ? 'animate-pulse' : ''}`} />}
             {searching
-              ? 'Looking for an opponent. Tap the clock again to stop.'
+              ? pending && status !== 'online'
+                ? (connectionError ?? 'Connecting to the game server…')
+                : 'Looking for an opponent. Tap the clock again to stop.'
               : stats?.online
                 ? `${stats.online} ${stats.online === 1 ? 'player' : 'players'} online, ${stats.playing} ${stats.playing === 1 ? 'game' : 'games'} in progress.`
                 : ''}
