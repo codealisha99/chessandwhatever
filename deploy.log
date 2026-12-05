@@ -1,0 +1,216 @@
+
+> deploy
+> npm run build && wrangler deploy
+
+
+> build
+> npm --prefix frontend run build
+
+
+> frontend@0.0.0 build
+> tsc -b && vite build
+
+[36mvite v8.3.0 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 2130 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                           1.39 kB │ gzip:   0.65 kB
+dist/assets/index-Cs4Wxxci.css           64.56 kB │ gzip:  12.93 kB
+dist/assets/play-BBW05tMR.js              0.21 kB │ gzip:   0.19 kB
+dist/assets/download-Dm_-2ehl.js          0.25 kB │ gzip:   0.21 kB
+dist/assets/eye-cZFz1Bm6.js               0.28 kB │ gzip:   0.22 kB
+dist/assets/flag-DmcqSIh3.js              0.46 kB │ gzip:   0.30 kB
+dist/assets/NotFound-BxgBvuJx.js          0.65 kB │ gzip:   0.40 kB
+dist/assets/AuthCallback-8A8X24fq.js      0.96 kB │ gzip:   0.59 kB
+dist/assets/Join-CgiRIeQ_.js              1.78 kB │ gzip:   0.95 kB
+dist/assets/Watch-CSGTfeEp.js             2.66 kB │ gzip:   1.24 kB
+dist/assets/ForgotPassword-CBUxHKVD.js    2.74 kB │ gzip:   1.24 kB
+dist/assets/Leaderboard-wvuyyKJE.js       3.51 kB │ gzip:   1.45 kB
+dist/assets/Profile-Cubhw-mE.js           3.54 kB │ gzip:   1.58 kB
+dist/assets/ResetPassword-BXSF1PWZ.js     3.78 kB │ gzip:   1.49 kB
+dist/assets/Auth-jJWrmgsR.js              4.84 kB │ gzip:   2.17 kB
+dist/assets/PlayerStrip-CyVbF3VN.js       6.28 kB │ gzip:   2.53 kB
+dist/assets/api-BzfVOjp1.js              10.21 kB │ gzip:   4.28 kB
+dist/assets/Computer-DJ3UO7Ki.js         11.82 kB │ gzip:   4.44 kB
+dist/assets/Analysis-CZtf2wNf.js         12.21 kB │ gzip:   4.93 kB
+dist/assets/LiveGame-2-GzROoq.js         19.02 kB │ gzip:   6.38 kB
+dist/assets/jsx-runtime-Do0lnEPE.js      49.03 kB │ gzip:  17.47 kB
+dist/assets/index-DC9IPYZz.js           315.66 kB │ gzip: 101.01 kB
+
+[32m✓ built in 391ms[39m
+
+ ⛅️ wrangler 4.166.0
+────────────────────
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 923B 0.0s done
+#1 DONE 0.0s
+
+#2 [auth] library/node:pull token for registry-1.docker.io
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/node:24-alpine
+#3 DONE 0.4s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 69B done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 236.89kB done
+#5 DONE 0.0s
+
+#6 [1/7] FROM docker.io/library/node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54
+#6 resolve docker.io/library/node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 0.0s done
+#6 sha256:62fb3b81b0366e5fe1b9fe6c1e9878e9a7005c7a59477dc5218af5dee06dc765 443B / 443B 0.0s done
+#6 sha256:75e756a4d28f62d26d60e0ca1725166220ada759232c45a433881ff0fd6cc1d9 1.26MB / 1.26MB 0.1s done
+#6 sha256:916b0eb93fdee80c2fba4dbe91e5d1bec47c7d8424a3a15ad7f7526b3032a30b 3.87MB / 3.87MB 0.1s done
+#6 extracting sha256:916b0eb93fdee80c2fba4dbe91e5d1bec47c7d8424a3a15ad7f7526b3032a30b 0.1s done
+#6 sha256:7c28ba7ea0ce9af90fcfd86629592f3929ec1139a5f26d3108f85db4e53a9d4c 12.58MB / 57.63MB 0.2s
+#6 extracting sha256:7c28ba7ea0ce9af90fcfd86629592f3929ec1139a5f26d3108f85db4e53a9d4c
+#6 extracting sha256:7c28ba7ea0ce9af90fcfd86629592f3929ec1139a5f26d3108f85db4e53a9d4c 1.0s done
+#6 DONE 1.4s
+
+#6 [1/7] FROM docker.io/library/node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54
+#6 extracting sha256:75e756a4d28f62d26d60e0ca1725166220ada759232c45a433881ff0fd6cc1d9 0.0s done
+#6 extracting sha256:62fb3b81b0366e5fe1b9fe6c1e9878e9a7005c7a59477dc5218af5dee06dc765 done
+#6 DONE 1.4s
+
+#7 [2/7] RUN apk add --no-cache redis
+#7 0.496 (1/1) Installing redis (8.8.1-r0)
+#7 0.503   Executing redis-8.8.1-r0.pre-install
+#7 0.536   Executing redis-8.8.1-r0.post-install
+#7 0.539 Executing busybox-1.38.0-r9.trigger
+#7 0.545 OK: 15.1 MiB in 20 packages
+#7 DONE 1.6s
+
+#8 [3/7] WORKDIR /app
+#8 DONE 0.0s
+
+#9 [4/7] COPY package.json package-lock.json ./
+#9 DONE 0.0s
+
+#10 [5/7] RUN npm ci --omit=dev
+#10 1.075 
+#10 1.075 added 25 packages, and audited 26 packages in 851ms
+#10 1.076 
+#10 1.076 2 packages are looking for funding
+#10 1.076   run `npm fund` for details
+#10 1.079 
+#10 1.079 1 high severity vulnerability
+#10 1.079 
+#10 1.079 To address all issues, run:
+#10 1.079   npm audit fix
+#10 1.079 
+#10 1.079 Run `npm audit` for details.
+#10 1.081 npm notice
+#10 1.081 npm notice New major version of npm available! 11.21.3 -> 12.2.3
+#10 1.081 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+#10 1.081 npm notice To update run: npm install -g npm@12.2.3
+#10 1.081 npm notice
+#10 DONE 1.2s
+
+#11 [6/7] COPY src ./src
+#11 DONE 0.0s
+
+#12 [7/7] RUN mkdir -p /app/data && chown -R node:node /app
+#12 DONE 0.4s
+
+#13 exporting to image
+#13 exporting layers
+#13 exporting layers 0.3s done
+#13 exporting manifest sha256:bd41e5c84d7ec6ae42f50c156e074d0a516d280894358e9b39efd818927f3942 done
+#13 exporting config sha256:39833c918605328b0f0a5712c5b4553423ae8604d5c4e3ce07b1018c852973a1 done
+#13 naming to docker.io/library/chessandwhatever-gameserver-base:wrangler-mxaa18tr done
+#13 unpacking to docker.io/library/chessandwhatever-gameserver-base:wrangler-mxaa18tr
+#13 unpacking to docker.io/library/chessandwhatever-gameserver-base:wrangler-mxaa18tr 0.3s done
+#13 DONE 0.6s
+
+WARNING! Your credentials are stored unencrypted in '/home/runner/.docker/config.json'.
+Configure a credential helper to remove this warning. See
+https://docs.docker.com/go/credential-store/
+
+Login Succeeded
+Image does not exist remotely, pushing: registry.cloudflare.com/865c4558cfd8ff508f2b90582781cb98/chessandwhatever-gameserver-base:wrangler-mxaa18tr
+The push refers to repository [registry.cloudflare.com/865c4558cfd8ff508f2b90582781cb98/chessandwhatever-gameserver-base]
+75e756a4d28f: Waiting
+4de56d9fa14b: Waiting
+e8b4b5e46277: Waiting
+51d9a9f3fc90: Waiting
+af235296b4e0: Waiting
+916b0eb93fde: Waiting
+62fb3b81b036: Waiting
+e707e6f8ea74: Waiting
+7c28ba7ea0ce: Waiting
+ce570530d2f3: Waiting
+ce570530d2f3: Waiting
+75e756a4d28f: Layer already exists
+4de56d9fa14b: Waiting
+e8b4b5e46277: Waiting
+51d9a9f3fc90: Waiting
+af235296b4e0: Waiting
+916b0eb93fde: Layer already exists
+62fb3b81b036: Layer already exists
+e707e6f8ea74: Waiting
+7c28ba7ea0ce: Layer already exists
+4de56d9fa14b: Waiting
+e8b4b5e46277: Waiting
+51d9a9f3fc90: Waiting
+af235296b4e0: Waiting
+e707e6f8ea74: Waiting
+ce570530d2f3: Waiting
+e707e6f8ea74: Waiting
+ce570530d2f3: Waiting
+4de56d9fa14b: Waiting
+e8b4b5e46277: Waiting
+51d9a9f3fc90: Waiting
+af235296b4e0: Waiting
+e707e6f8ea74: Waiting
+ce570530d2f3: Waiting
+4de56d9fa14b: Waiting
+e8b4b5e46277: Waiting
+51d9a9f3fc90: Waiting
+af235296b4e0: Waiting
+e707e6f8ea74: Waiting
+ce570530d2f3: Waiting
+4de56d9fa14b: Waiting
+e8b4b5e46277: Waiting
+51d9a9f3fc90: Waiting
+4de56d9fa14b: Pushed
+51d9a9f3fc90: Pushed
+e707e6f8ea74: Pushed
+ce570530d2f3: Pushed
+e8b4b5e46277: Pushed
+af235296b4e0: Pushed
+wrangler-mxaa18tr: digest: sha256:bd41e5c84d7ec6ae42f50c156e074d0a516d280894358e9b39efd818927f3942 size: 2271
+├ Preparing base for Cloudflare Containers
+│   registry.cloudflare.com/865c4558cfd8ff508f2b90582781cb98/chessandwhatever-gameserver-base@sha256:bd41e5c84d7ec6ae42f50c156e074d0a516d280894358e9b39efd818927f3942
+│
+├ base is ready to run
+│   registry.cloudflare.com/865c4558cfd8ff508f2b90582781cb98/chessandwhatever-gameserver-base@sha256:bd41e5c84d7ec6ae42f50c156e074d0a516d280894358e9b39efd818927f3942
+│
+🌀 Building list of assets...
+✨ Read 44 files from the assets directory /home/runner/work/chessandwhatever/chessandwhatever/frontend/dist
+🌀 Starting asset upload...
+No updated asset files to upload. Proceeding with deployment...
+Total Upload: 8.86 KiB / gzip: 2.92 KiB
+Your Worker has access to the following bindings:
+Binding                                                                   Resource                  
+env.GAME (GameServer)                                                     Durable Object            
+env.ASSETS                                                                Assets                    
+env.FRONTEND_URL ("https://gambit-mocha.vercel.app")                      Environment Variable      
+env.ALLOWED_ORIGINS ("https://gambit-mocha.vercel.app,https...")          Environment Variable      
+env.GOOGLE_REDIRECT_URI ("https://chessandwhatever.codealisha99...")      Environment Variable      
+
+The following containers are available:
+- GameServer (durable_object)
+
+Uploaded chessandwhatever (22.85 sec)
+Deployed chessandwhatever triggers (0.40 sec)
+  https://chessandwhatever.codealisha99.workers.dev
+Current Version ID: 002c407d-748e-4d99-835f-17c5fe39aa0e
+Untagged: chessandwhatever-gameserver-base:wrangler-mxaa18tr
+
+Cloudflare collects anonymous telemetry about your usage of Wrangler. Learn more at https://github.com/cloudflare/workers-sdk/tree/main/packages/wrangler/telemetry.md
